@@ -4,6 +4,8 @@
         Whole-dollar prices drop the cents on these cards ("$36"); "$36.50" stays.
      2) Fills the R2 Merch CTA Polaroids ([data-merch-polaroid="1|2|3"]) from the Featured Merch source list
         ([data-merch-featured] [data-merch-id]): photo and name (no price); Buy opens the Shopify product modal.
+        Photo, alt, name and Buy swap together after the Shopify photo loads; until then the Designer fallback
+        (Merch CTA "... fallback" props) shows and Buy links to /merch.
      3) On any other page (it sits in the R2 Footer), if the visitor already has a cart, loads the SDK only to show
         the cart toggle. No cart and no products: it does nothing and loads nothing.
      4) Phone Merch CTA slider (<=767): the Polaroid group [data-merch-track] is a scroll-snap track styled in the
@@ -199,31 +201,33 @@ body.shopify-buy-modal-is-active { height: auto; overflow: visible; }
     var m = product && product.model;
     if (!m || !m.title) return;
     var img = slot.querySelector('[data-merch-slot="photo"]');
-    var src = m.images && m.images[0] && m.images[0].src;
-    if (img && src) {
-      // Preload, then swap, so the Designer photo stays until Shopify's is ready (no blank frame).
-      var next = new Image();
-      next.onload = function () {
-        img.removeAttribute('srcset');
-        img.removeAttribute('sizes');
-        img.src = next.src;
-      };
-      next.src = sized(src, 640);
-      img.alt = m.title;
-    }
-    var name = slot.querySelector('[data-merch-slot="name"]');
-    if (name) name.textContent = m.title;
-    // No price on the Polaroids (client, 2026-11-19); the Merch page cards and the modal show it.
-    var buy = slot.querySelector('[data-merch-slot="buy"] a') || slot.querySelector('a[data-merch-slot="buy"]');
-    if (buy && typeof product.openModal === 'function') {
-      buy.setAttribute('aria-haspopup', 'dialog');
-      buy.setAttribute('aria-label', 'Buy ' + m.title);
-      buy.addEventListener('click', function (e) {
-        e.preventDefault();
-        product.openModal();
-        returnFocusOnClose(buy);
-      });
-    }
+    var first = m.images && m.images[0];
+    var src = first && first.src;
+    // All or nothing: photo, alt, name and Buy switch together once Shopify's photo has loaded, so the
+    // Polaroid never shows one product's name under another's photo. Until then (or if the photo or
+    // Shopify fails) it keeps the Designer fallback, and Buy stays a plain link to /merch.
+    if (!img || !src) return;
+    var next = new Image();
+    next.onload = function () {
+      img.removeAttribute('srcset');
+      img.removeAttribute('sizes');
+      img.src = next.src;
+      img.alt = (first.altText && String(first.altText).trim()) || m.title;
+      var name = slot.querySelector('[data-merch-slot="name"]');
+      if (name) name.textContent = m.title;
+      // No price on the Polaroids (client, 2026-11-19); the Merch page cards and the modal show it.
+      var buy = slot.querySelector('[data-merch-slot="buy"] a') || slot.querySelector('a[data-merch-slot="buy"]');
+      if (buy && typeof product.openModal === 'function') {
+        buy.setAttribute('aria-haspopup', 'dialog');
+        buy.setAttribute('aria-label', 'Buy ' + m.title);
+        buy.addEventListener('click', function (e) {
+          e.preventDefault();
+          product.openModal();
+          returnFocusOnClose(buy);
+        });
+      }
+    };
+    next.src = sized(src, 640);
   }
 
   // The Polaroid's product component lives in a hidden stash, so the SDK can't hand focus back on close.
