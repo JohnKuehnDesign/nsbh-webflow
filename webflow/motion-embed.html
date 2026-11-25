@@ -1,0 +1,115 @@
+<style>
+/* NSBH motion, pass 1 (2026-11-25). Webflow only, not served from jsDelivr.
+   Install in the site-wide Global Styles embed, below the FAQ easing block.
+
+   Four independent blocks (heading rise, Image drift, full-bleed drift, hero drift). To
+   revert one, delete it and publish; the others keep working. All animate transform and
+   opacity only, so the browser runs them on the compositor: no JavaScript, no layout, no
+   repaint, nothing on the main thread. All are off in the Designer canvas and for visitors
+   with Reduce Motion on.
+
+   Tuning: change the numbers in :root below, nothing else. */
+:root {
+  --nsbh-rise-distance: .3em;      /* how far the hero heading travels up */
+  --nsbh-rise-duration: 1.1s;
+  --nsbh-drift-shift: 4.2%;        /* image travel each way, % of the image height (was 3%, raised 40% on 2026-11-25) */
+  --nsbh-drift-scale: 1.1;         /* zoom that hides the travel. Keep shift below (scale - 1) / 2: 1.1 allows up to 5% */
+  --nsbh-bleed-shift: 2.2%;        /* Photo Spread and Outro: less zoom, since their 1920px photos are already upscaled on retina */
+  --nsbh-bleed-scale: 1.05;        /* same rule: shift below (scale - 1) / 2, so 1.05 allows up to 2.5% */
+  --nsbh-hero-drift: .25;          /* hero photo speed vs the page: .25 = it moves 25px for every 100px scrolled */
+}
+
+/* ---- 1. Hero heading rise --------------------------------------------------------------
+   The large hero heading (.hero-r2_heading, every R2 Hero, all variants) fades up once on
+   page load with a long, soft settle (expo-out). Text is not split into lines or words, so
+   it needs no script. The hero image stays the LCP element; the 50 ms delay keeps the
+   heading's first visible frame almost immediate on pages where the heading is the LCP. */
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.wf-design-mode) .hero-r2_heading {
+    animation: nsbh-heading-rise var(--nsbh-rise-duration) cubic-bezier(.16, 1, .3, 1) .05s both;
+  }
+}
+@keyframes nsbh-heading-rise {
+  from { opacity: 0; transform: translateY(var(--nsbh-rise-distance)); }
+  to   { opacity: 1; transform: none; }
+}
+
+/* ---- 2. Image drift (scroll parallax) --------------------------------------------------
+   Photos in the Image component drift slower than the page while they cross the viewport,
+   as if they sit a little behind it. Driven by a CSS scroll timeline (view()), so it costs
+   no script and stays smooth on phones. Linear on purpose: scroll-linked motion with an
+   ease feels like the photo lurches; the smoothness comes from the scroll itself.
+
+   Needs the Designer frame: a div with class image_frame wrapping the img inside the Image
+   component (overflow hidden, radius .5rem). Without it this block does nothing.
+   Skips the Stamp and Auto variants (illustrations and the region map, which must not crop).
+   Browsers without scroll timelines (Firefox today, Safari before 26) show still photos. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    /* The timeline tracks the frame, not the img: overflow hidden makes the frame its own
+       scroll container, so an img-level view() would never move. */
+    html:not(.wf-design-mode) .image_frame {
+      view-timeline: --nsbh-frame block;
+      isolation: isolate; /* Safari: keeps the rounded corners clipping a moving child */
+    }
+    html:not(.wf-design-mode) .image_component:not([data-wf--image--variant="stamp"], [data-wf--image--variant="auto"]) .image_frame > .image_photo {
+      animation: nsbh-image-drift linear both;
+      animation-timeline: --nsbh-frame;
+      animation-range: cover 0% cover 100%;
+    }
+  }
+}
+@keyframes nsbh-image-drift {
+  from { transform: translateY(calc(var(--nsbh-drift-shift) * -1)) scale(var(--nsbh-drift-scale)); }
+  to   { transform: translateY(var(--nsbh-drift-shift)) scale(var(--nsbh-drift-scale)); }
+}
+
+/* ---- 3. Full-bleed drift: Photo Spread and Outro Photo ---------------------------------
+   Same drift as block 2, on the full-width photos, with less zoom (--nsbh-bleed-*). Their
+   sections already clip (overflow hidden), so no frame is needed; the timeline sits on the
+   section for the same reason as the frame. Photo Spread is desktop only: from tablet down its photo sits above the
+   caption in the flow, and the zoomed photo would cover the caption without a frame. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    html:not(.wf-design-mode) .section_outro-photo { view-timeline: --nsbh-frame block; }
+    html:not(.wf-design-mode) .section_outro-photo > .outro-photo_image {
+      animation: nsbh-bleed-drift linear both;
+      animation-timeline: --nsbh-frame;
+      animation-range: cover 0% cover 100%;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) and (min-width: 992px) {
+    html:not(.wf-design-mode) .section_photo-spread { view-timeline: --nsbh-frame block; }
+    html:not(.wf-design-mode) .section_photo-spread > .photo-spread_image {
+      animation: nsbh-bleed-drift linear both;
+      animation-timeline: --nsbh-frame;
+      animation-range: cover 0% cover 100%;
+    }
+  }
+}
+@keyframes nsbh-bleed-drift {
+  from { transform: translateY(calc(var(--nsbh-bleed-shift) * -1)) scale(var(--nsbh-bleed-scale)); }
+  to   { transform: translateY(var(--nsbh-bleed-shift)) scale(var(--nsbh-bleed-scale)); }
+}
+
+/* ---- 4. Hero photo drift ---------------------------------------------------------------
+   The R2 Hero photo moves down at a quarter of the scroll speed as the page scrolls up over
+   it. No zoom, so the photo and its Image anchor framing are exactly as set at the top of
+   the page (the gap this opens at the top of the hero is always above the screen). The
+   section clips the bottom. Tied to the page scroll, so it is done after one screen.
+   The hero photo is the LCP element; at the top of the page the transform is none, so the
+   first paint is unchanged. */
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    html:not(.wf-design-mode) .section_hero-r2 > .hero-r2_image {
+      animation: nsbh-hero-drift linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0 100vh;
+    }
+  }
+}
+@keyframes nsbh-hero-drift {
+  from { transform: none; }
+  to   { transform: translateY(calc(var(--nsbh-hero-drift) * 100vh)); }
+}
+</style>

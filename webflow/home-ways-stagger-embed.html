@@ -1,0 +1,51 @@
+<style>
+/* NSBH Home Ways stagger (2026-11-25). Webflow only.
+   Lives in a Code Embed inside the Home Ways component (R2), the last child of
+   section_home-ways (the section is a block, so the empty embed adds no space), so it loads
+   only on pages with Home Ways. To revert: delete that embed and publish.
+
+   The 01/02/03 items fade up one after another the first time they scroll into view, then
+   never again. The script only says when; the CSS does the motion (transform and opacity,
+   on the compositor). Items are hidden only after the script has run (is-armed), so if it
+   fails they show as normal. Off in the Designer canvas and for Reduce Motion.
+   Items that come into view together (desktop row) start 180ms apart; on phone each item
+   rises as it enters. Same quick expo-out start as the hero heading, with a long settle
+   (1.4s transform, 1s fade; was .9s / .7s with 120ms steps). */
+@media (prefers-reduced-motion: no-preference) {
+  /* Transition on the reveal only, so arming hides the items at once instead of fading them out. */
+  html:not(.wf-design-mode) .home-ways_list.is-armed > .home-ways_item.is-in {
+    transition: opacity 1s cubic-bezier(.16, 1, .3, 1), transform 1.4s cubic-bezier(.16, 1, .3, 1);
+  }
+  html:not(.wf-design-mode) .home-ways_list.is-armed > .home-ways_item:not(.is-in) {
+    opacity: 0;
+    transform: translateY(.75rem);
+  }
+}
+</style>
+<script>
+(function () {
+  // The embed is in the Home Ways component, so it runs once per instance; each run arms
+  // only the lists not armed yet.
+  if (!('IntersectionObserver' in window)) return;
+  if (document.documentElement.classList.contains('wf-design-mode')) return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var lists = document.querySelectorAll('.home-ways_list:not(.is-armed)');
+  for (var l = 0; l < lists.length; l++) arm(lists[l]);
+  function arm(list) {
+    var items = list.querySelectorAll('.home-ways_item');
+    var left = items.length;
+    list.classList.add('is-armed');
+    var io = new IntersectionObserver(function (entries) {
+      var n = 0;
+      entries.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        e.target.style.transitionDelay = (n++ * 180) + 'ms';
+        e.target.classList.add('is-in');
+        io.unobserve(e.target);
+        if (--left === 0) io.disconnect();
+      });
+    }, { rootMargin: '0px 0px -10% 0px' });
+    for (var i = 0; i < items.length; i++) io.observe(items[i]);
+  }
+})();
+</script>
