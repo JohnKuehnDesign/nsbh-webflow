@@ -16,14 +16,18 @@
      sending and the _ga cookies are removed. PostHog (third script) follows the
      same callback: it loads only while analytics is on.
 
-     consent.js must stay a plain script (no async/defer) above the callback.
+     consent.js loads async (1.26.0+). The inline style and stub above it must
+     stay first: the style keeps the banner hidden until consent.js decides, and
+     the stub queues the nsbhConsent.on() callbacks below until it arrives.
 
      On the staging domain (*.webflow.io) every hit carries debug_mode, so it
      shows in GA4 DebugView and the "Developer traffic" data filter keeps it out
      of the reports. Omitted entirely on the live domain: GA treats
      debug_mode: false as on.
      ============================================================================ -->
-<script src="https://cdn.jsdelivr.net/gh/JohnKuehnDesign/nsbh-webflow@1.15.0/src/consent/consent.js"></script>
+<style>[data-consent="banner"]:not([data-consent-open]){display:none!important}</style>
+<script>window.nsbhConsent=window.nsbhConsent||{_q:[],on:function(f){this._q.push(f)}};</script>
+<script async src="https://cdn.jsdelivr.net/gh/JohnKuehnDesign/nsbh-webflow@1.26.0/src/consent/consent.js"></script>
 <script>
   nsbhConsent.on(function (granted) {
     var id = 'G-XK1038NE6D';
@@ -68,6 +72,12 @@
     posthog.init('phc_Cj5AjF7KaJx2fnX4B5sPYDbA9ZFsbuWtFfPujeiUofpj', {
       api_host: 'https://us.i.posthog.com',
       defaults: '2026-08-30',
+      // Page load cost (PSI 2026-11-28): the replay recorder was the biggest long task on the page
+      // (~230 ms) and surveys.js loaded on every page. Surveys off (remove disable_surveys if you start a PostHog survey); replay starts on the
+      // visitor's first scroll, tap, click or key press (see loaded below). A visitor who leaves without
+      // touching the page still sends a $pageview, just no replay.
+      disable_surveys: true,
+      disable_session_recording: true,
       session_recording: {
         maskAllInputs: true,
         // The Map writes the visitor's own place into these two; replays show asterisks.
@@ -79,7 +89,16 @@
         }
       },
       // Someone who declined on an earlier page view and now turns it back on.
-      loaded: function (ph) { if (ph.has_opted_out_capturing()) ph.opt_in_capturing(); }
+      loaded: function (ph) {
+        if (ph.has_opted_out_capturing()) ph.opt_in_capturing();
+        var events = ['scroll', 'pointerdown', 'keydown', 'touchstart'];
+        function record() {
+          events.forEach(function (t) { window.removeEventListener(t, record, true); });
+          // Not after a decline on this page: opt_out_capturing already stopped capture.
+          if (!ph.has_opted_out_capturing()) ph.startSessionRecording();
+        }
+        events.forEach(function (t) { window.addEventListener(t, record, { capture: true, passive: true }); });
+      }
     });
   });
 </script>

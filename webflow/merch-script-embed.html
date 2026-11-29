@@ -6,6 +6,8 @@
         ([data-merch-featured] [data-merch-id]): photo and name (no price); Buy opens the Shopify product modal.
         Photo, alt, name and Buy swap together after the Shopify photo loads; until then the Designer fallback
         (Merch CTA "... fallback" props) shows and Buy links to /merch.
+        The SDK loads for the Polaroids only when one is within ~1,500px of the screen or on the first
+        tap/key press (PSI, 2026-11-28); a visitor with a cart, or the /merch grid, still loads it right away.
      3) On any other page (it sits in the R2 Footer), if the visitor already has a cart, loads the SDK only to show
         the cart toggle. No cart and no products: it does nothing and loads nothing.
      4) Phone Merch CTA slider (<=767): the Polaroid group [data-merch-track] is a scroll-snap track styled in the
@@ -186,8 +188,11 @@ body.shopify-buy-modal-is-active { height: auto; overflow: visible; }
       stash.appendChild(node);
       var done = false;
       // createComponent returns nothing in this SDK version; afterRender hands over the loaded component.
+      // img: false: the stash is hidden, but an <img> in it still downloads (_550x825), on top of the
+      // Polaroid's own sized photo. fill() reads the photo from the product model, not the rendered card.
       var options = Object.assign({}, OPTIONS, {
         product: Object.assign({}, OPTIONS.product, {
+          contents: Object.assign({}, OPTIONS.product.contents, { img: false }),
           events: { afterRender: function (product) { if (!done) { done = true; fill(slot, product); } } }
         })
       });
@@ -227,7 +232,14 @@ body.shopify-buy-modal-is-active { height: auto; overflow: visible; }
         });
       }
     };
-    next.src = sized(src, 640);
+    next.src = sized(src, photoWidth(img));
+  }
+
+  // Ask Shopify for the width the Polaroid photo actually shows at (CSS width x device pixel ratio),
+  // rounded up to a 100px step so nearby sizes share a CDN cache entry. The fixed 640 was 490 shown on a phone.
+  function photoWidth(img) {
+    var w = (img.getBoundingClientRect().width || 300) * (window.devicePixelRatio || 1);
+    return Math.min(1200, Math.max(300, Math.ceil(w / 100) * 100));
   }
 
   // The Polaroid's product component lives in a hidden stash, so the SDK can't hand focus back on close.
@@ -268,14 +280,39 @@ body.shopify-buy-modal-is-active { height: auto; overflow: visible; }
     });
   }
 
-  function start() {
-    if (!hasProducts() && !hasCart()) return;
+  var started = false;
+  function load() {
+    if (started) return;
+    started = true;
     if (window.ShopifyBuy && window.ShopifyBuy.UI) return render();
     var s = document.createElement('script');
     s.async = true;
     s.src = 'https://sdks.shopifycdn.com/buy-button/latest/buy-button-storefront.min.js';
     s.onload = render;
     document.head.appendChild(s);
+  }
+
+  // When the SDK loads (about 85 ms of main thread, 3 GraphQL calls and the product photos):
+  // - right away if the visitor has a cart (the cart toggle shows on every page) or the page's main
+  //   content is Shopify cards ([data-shopify-id], the /merch grid);
+  // - otherwise (the Merch CTA Polaroids, below the fold) once a Polaroid comes within ~1,500px of the
+  //   screen, or on the first tap, click or key press, whichever is first. Until then the Polaroids show
+  //   the Designer fallback and Buy links to /merch, so nothing is missing.
+  function start() {
+    if (!hasProducts() && !hasCart()) return;
+    if (hasCart() || document.querySelector('[data-shopify-id]') || !('IntersectionObserver' in window)) return load();
+
+    var events = ['pointerdown', 'keydown', 'touchstart'];
+    var io = new IntersectionObserver(function (entries) {
+      if (entries.some(function (e) { return e.isIntersecting; })) go();
+    }, { rootMargin: '1500px 0px' });
+    function go() {
+      io.disconnect();
+      events.forEach(function (t) { window.removeEventListener(t, go, true); });
+      load();
+    }
+    document.querySelectorAll('[data-merch-polaroid]').forEach(function (el) { io.observe(el); });
+    events.forEach(function (t) { window.addEventListener(t, go, { capture: true, passive: true }); });
   }
 
   // Phone slider dots: mark the slide nearest the track's snap start (the last one once the track is at its end).
