@@ -6,6 +6,25 @@ the Webflow custom code is updated by hand.
 Note: jsDelivr strips the leading `v` from semver tags. Tag `v1.0.1` is served
 at `@1.0.1`.
 
+## v1.26.0 — 2026-11-28
+
+### Changed
+
+- consent.js can load async. Head code puts a 3-line inline stub first: a style that
+  keeps `[data-consent="banner"]` hidden until consent.js decides, and a
+  `window.nsbhConsent` stub whose `on()` queues callbacks. consent.js runs the queued
+  callbacks when it arrives. As a blocking script on a second origin it held first
+  paint ~750 ms on mobile PSI (2026-11-28). It still works as a plain blocking script
+  with no stub (1.15.0 head code).
+- Webflow embeds (not served from this repo): the merch script defers the Shopify SDK
+  for the Merch CTA Polaroids until they're near the screen or the visitor first taps or
+  presses a key (cart visitors and /merch still load it right away). It drops the hidden
+  stash card image (no more `_550x825` duplicates) and sizes the Polaroid photo to its
+  displayed width. PostHog: surveys off; replay starts on the first scroll, tap or key press.
+
+To deploy: replace the consent `<script>` in Site settings → Head code with the stub +
+async tag from `webflow/site-analytics.html` (Block A), then publish.
+
 ## v1.25.0 — 2026-11-18
 
 ### Changed

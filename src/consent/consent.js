@@ -1,10 +1,16 @@
 // NSBH consent — opt-out analytics consent: one banner, one category (analytics).
 //
-// Hosted on GitHub, served to Webflow via jsDelivr as a classic script that is
-// NOT async or deferred, at the top of Site settings → Custom code → Head code:
-//   <script src="https://cdn.jsdelivr.net/gh/JohnKuehnDesign/nsbh-webflow@X.Y.Z/src/consent/consent.js"></script>
-// It has to run before the GA snippet below it (webflow/site-analytics.html), so a
-// visitor who declined never loads gtag at all.
+// Hosted on GitHub, served to Webflow via jsDelivr, at the top of Site settings →
+// Custom code → Head code. Since 1.26.0 it loads async, after a 3-line inline stub
+// (see webflow/site-analytics.html) that hides the banner and queues on() calls:
+//   <style>[data-consent="banner"]:not([data-consent-open]){display:none!important}</style>
+//   <script>window.nsbhConsent=window.nsbhConsent||{_q:[],on:function(f){this._q.push(f)}};</script>
+//   <script async src="https://cdn.jsdelivr.net/gh/JohnKuehnDesign/nsbh-webflow@X.Y.Z/src/consent/consent.js"></script>
+// The GA and PostHog snippets only run inside on() callbacks, so a visitor who
+// declined still never loads gtag. It also works as a plain blocking script with no
+// stub (the 1.15.0 setup), so pages on the old head code keep working.
+// Why async: as a blocking script on a second origin it held first paint ~750 ms on
+// mobile PSI (2026-11-28).
 //
 // Whether analytics is on (first match wins):
 //   1. The visitor's own choice, saved in localStorage under 'nsbh-consent'.
@@ -167,7 +173,10 @@
     if (!choice && !gpc) open();
   }
 
+  // Callbacks the head snippets queued on the stub before this file arrived.
+  const queued = (window.nsbhConsent && window.nsbhConsent._q) || [];
   window.nsbhConsent = { on, granted: () => granted, set, open: () => open(), close, clearCookies };
+  queued.forEach(on);
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire);
   else wire();
