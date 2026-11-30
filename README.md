@@ -791,6 +791,11 @@ returns a 404. A new tag can take a few minutes to become available on the CDN.
 - Press a tag chip → shops with that tag get the green glow; Clear removes it
 - Open a shop popup → its tags show with icon and name; a shop with no tags shows no tag row
 - Open a destination popup → its short description shows
+- Phone (767px and below): a shop dot opens the chip (`[data-map-template="chip"]`).
+  After "Use my location", the chip wears the card's "X.X miles away" flag
+  (`shop-card_distance-flag`, cloned from the shop template) on its top edge, 1.75rem
+  in; clearing the location hides it. Tapping the chip opens the full card with its flag.
+  Automated: `launch-audit/map_chip_distance_check.mjs` (outside this repo).
 
 ---
 

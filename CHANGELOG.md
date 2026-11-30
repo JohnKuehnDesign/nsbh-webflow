@@ -6,6 +6,32 @@ the Webflow custom code is updated by hand.
 Note: jsDelivr strips the leading `v` from semver tags. Tag `v1.0.1` is served
 at `@1.0.1`.
 
+## v1.27.0 — 2026-11-30
+
+### Added
+
+- **Distance on the phone map chip.** Once the visitor sets a place, the chip shows the
+  same "X.X miles away" flag as the card: the shop template's
+  `[data-map-slot="distance"]` element (`shop-card_distance-flag`), cloned and placed in
+  front of the chip, so the popup's content box sets it on the chip's top edge, 1.75rem
+  in. Hidden until a place is set; filled and cleared by the existing popup-open and
+  `refreshDistances` paths. No Designer change.
+- `shop-card.js`: `NSBHShopCard.distanceFlagHtml(kind)` returns the template's flag on
+  its own (hidden).
+
+### Unchanged
+
+- Desktop card, region-list and guide cards, and the full card the chip opens.
+  `map-embed.js` with an older `shop-card.js` (no helper) shows the chip without a flag.
+
+To deploy: on the Beef Map page, bump both `shop-card.js` and `map-embed.js` to
+`@1.27.0` (page custom code, before `</body>`), then publish. Other pages can stay on
+their current `shop-card.js`.
+
+Tested 2026-11-30 against staging with local files swapped in
+(`launch-audit/map_chip_distance_check.mjs`, 15 checks): phone and desktop, place
+set/cleared with a chip open, breakpoint rebuild, chip → modal, old `shop-card.js`.
+
 ## v1.26.0 — 2026-11-28
 
 ### Changed

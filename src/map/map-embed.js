@@ -527,7 +527,8 @@ function openExclusive(markers, targetMarker) {
 // region lists and other pages, so the card is designed once.
 const shopCard = () => window.NSBHShopCard || null;
 
-// On phones a shop's popup is a small chip: name, town and an expand icon. It is a
+// On phones a shop's popup is a small chip: name, town and an expand icon, plus the
+// card's distance flag once the visitor has set a place. It is a
 // clone of the [data-map-template="chip"] element, so its look is edited in Designer.
 // The whole chip is a [data-shop-card-open] trigger, so shop-card.js opens the full
 // card in the same modal the region lists and guide chips use. With no template on
@@ -555,7 +556,12 @@ function buildChipHtml(listItemEl) {
     if (town) el.textContent = town; else el.remove();
   }
   for (const el of chip.querySelectorAll('[data-map-slot]')) el.removeAttribute('data-map-slot');
-  return chip.outerHTML;
+  // The card's "X miles away" flag goes in front of the chip, as it does in front of
+  // the desktop card, so the popup's content box sets it on the chip's top edge. It
+  // stays hidden until the visitor sets a place; the popup's open handler and
+  // refreshDistances fill it. An older shop-card.js without the helper: no flag.
+  const flag = shopCard().distanceFlagHtml?.('shop') || '';
+  return flag + chip.outerHTML;
 }
 
 // The popup is the shared card from shop-card.js. Without it (or without a

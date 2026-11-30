@@ -43,6 +43,7 @@
 // Public API, for map-embed.js: window.NSBHShopCard
 //   build(source, options)       -> the filled card element, or null without a template
 //   popupHtml(source, options)   -> card HTML with the distance flag in front (map popup)
+//   distanceFlagHtml(kind)       -> the template's distance flag alone, hidden (map chip)
 //   fillTags(root, shopId, options)    fills the tags row inside root (async)
 //   loadTags(options)            -> Promise of { byTag, byShop } (tag slug <-> shop ids)
 //   fillDistance(root, point)    shows or hides the "X miles away" flag inside root
@@ -632,7 +633,13 @@
     }, true);
   }
 
-  window.NSBHShopCard = { build, popupHtml, fillTags, loadTags, fillDistance, setOrigin, findSource };
+  // The template's distance flag on its own, hidden until fillDistance writes it. The
+  // map puts it in front of the phone chip, so the chip wears the same flag as the card.
+  function distanceFlagHtml(kind = 'shop') {
+    return distanceFlag(kind, document.createElement('div'))?.outerHTML || '';
+  }
+
+  window.NSBHShopCard = { build, popupHtml, distanceFlagHtml, fillTags, loadTags, fillDistance, setOrigin, findSource };
 
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', initPopovers, { once: true });
