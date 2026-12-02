@@ -1,0 +1,33 @@
+<script>
+/* NSBH "Beefs near here" links (2026-12-02). Source: nsbh-webflow/webflow/map-link-embed.html.
+   Installed once, as its own HTML Embed in the site-wide Global Styles component.
+
+   Webflow cannot build a link URL from a CMS field, so a wrapper carries the field instead:
+     data-map-link="place|near|region"   which Beef Map parameter to add
+     data-map-link-value                 bound to the CMS field (Slug, Name, ...)
+     data-map-link-path (optional)       the map page path, default /beef-country-map
+   Every link inside the wrapper that points at the map page gets ?<kind>=<value>, so an
+   R2 Button set to /beef-country-map becomes /beef-country-map?place=topsfield-fair.
+   Without the script, or with an empty value, the button still opens the map. */
+(function () {
+  function run() {
+    var wraps = document.querySelectorAll('[data-map-link]');
+    for (var i = 0; i < wraps.length; i++) {
+      var w = wraps[i];
+      var kind = w.getAttribute('data-map-link');
+      var value = (w.getAttribute('data-map-link-value') || '').trim();
+      if (!value || !/^(place|near|region)$/.test(kind)) continue;
+      var path = (w.getAttribute('data-map-link-path') || '/beef-country-map').replace(/\/$/, '');
+      var links = w.querySelectorAll('a[href]');
+      for (var j = 0; j < links.length; j++) {
+        var url = new URL(links[j].getAttribute('href'), location.href);
+        if (url.pathname.replace(/\/$/, '') !== path) continue;
+        url.searchParams.set(kind, value);
+        links[j].setAttribute('href', url.origin === location.origin ? url.pathname + url.search + url.hash : url.href);
+      }
+    }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
+  else run();
+})();
+</script>

@@ -81,6 +81,9 @@ const CONFIG_SCHEMA = {
   // Shown in [data-map-element="locate-status"] after "use my location" (GPS).
   // A typed address shows what was typed instead.
   'location-label':   { key: 'locationLabel',   parse: asString, default: 'Your location' },
+  // State added to a ?near= link's lookup when the text names none ("Rockport" ->
+  // "Rockport, MA"). Empty turns it off.
+  'near-state':       { key: 'nearState',       parse: asString, default: 'MA' },
 
   // Region overlay (see "Region boundaries" below): the pressed region is tinted
   // with this colour. Opacity 0 turns the overlay off. The shapes file defaults to
@@ -227,16 +230,90 @@ function boot() {
   map.on('movestart', () => mapEl.classList.add('is-moving'));
   map.on('moveend',   () => mapEl.classList.remove('is-moving'));
 
+  // A "Beefs near here" link: bring the map into view now, while it loads.
+  const linkParams = readLinkParams();
+  if (linkParams) scrollToMap(mapEl);
+
   map.on('load', () => {
     // Defensive: if the container's final width settles after init (common when
     // the map is a flex child), match the canvas to it before fitting bounds.
     map.resize();
     const markers = addMarkers(map, items, config);
     wireEscapeToClose(mapEl, markers);
-    wireGeoSearch(items, markers, map, config);
-    wireSettingsControls(items, markers, map, config);
+    const search = wireGeoSearch(items, markers, map, config);
+    const controls = wireSettingsControls(items, markers, map, config);
     if (items.length && config.fitOnLoad) fitToMarkers(map, items, config);
+    if (linkParams) applyLinkParams(linkParams, { items, markers, map, config, search, controls });
   });
+}
+
+// --- "Beefs near here" links ------------------------------------------------
+//
+// URL parameters that open the map already searched. Only one of the first three is
+// used (in this order):
+//   ?place=<destination slug>  a Things to Do item's own dot: shops within the radius
+//                              of its coordinates, labelled with its name. No lookup.
+//   ?near=<text>               the text goes in the search box and runs as if typed and
+//                              Enter pressed: a town with shops fits to them, a region
+//                              selects it, a shop name opens its card, anything else is
+//                              looked up and shows every shop within the radius. The
+//                              lookup adds ", MA" (data-map-near-state) when no state is
+//                              given, and tries the bare text if that finds nothing.
+//   ?region=<slug>             selects the region, as its button does.
+//   &r=<miles>                 sets the radius first. Only a value the radius select
+//                              offers (5, 10, 25, 50, 100) is used.
+// The page scrolls to the map unless the visitor has already scrolled.
+const LINK_SCROLL_LIMIT = 100;
+
+function readLinkParams() {
+  const p = new URLSearchParams(window.location.search);
+  const get = (k) => (p.get(k) || '').trim();
+  const out = { place: get('place'), near: get('near'), region: get('region'), r: parseFloat(get('r')) };
+  return out.place || out.near || out.region ? out : null;
+}
+
+function scrollToMap(mapEl) {
+  if (window.scrollY > LINK_SCROLL_LIMIT) return;
+  const target = mapEl.closest('section') || mapEl;
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+}
+
+function applyLinkParams(params, { items, markers, map, config, search, controls }) {
+  const status = document.querySelector('[data-map-element="search-status"]');
+  const ctx = { items, markers, map, status, config };
+
+  const allowed = radiusSelects().some((s) => Array.from(s.options).some((o) => optionMiles(o) === params.r));
+  if (allowed) setRadius(params.r);
+
+  if (params.place) {
+    const it = items.find((x) => x.id === params.place && isDestination(x));
+    if (!it) { console.warn(`[cms-map] ?place="${params.place}" is not a destination on the map`); return; }
+    controls.showDestinations(true);
+    const name = (it.el.dataset.displayName || it.el.dataset.name || params.place).trim();
+    const input = document.querySelector('[data-map-element="search-input"]');
+    if (input) input.value = name;
+    setActive({ markers, activeId: it.id });
+    applyOrigin(ctx, { lat: it.lat, lng: it.lng }, name);
+    return;
+  }
+  if (params.near) { search?.searchFor(params.near); return; }
+  if (params.region) {
+    const button = Array.from(document.querySelectorAll('[data-map-element="region"]'))
+      .find((b) => b.dataset.slug === params.region);
+    if (!button) { console.warn(`[cms-map] ?region="${params.region}" has no region button`); return; }
+    if (layerState.region !== params.region) button.click();
+  }
+}
+
+// "Rockport" alone can match a Rockport in another state. Text with a comma, a ZIP or
+// a New England state at the end is left alone.
+const STATE_AT_END = /(\b\d{5}(-\d{4})?|\b(ma|nh|me|ri|ct|vt|ny|massachusetts|new hampshire|maine|rhode island|connecticut|vermont|new york))$/i;
+
+function withDefaultState(text, state) {
+  const t = text.trim();
+  if (!state || t.includes(',') || STATE_AT_END.test(t)) return t;
+  return `${t}, ${state}`;
 }
 
 // --- settings panel -------------------------------------------------------
@@ -815,13 +892,20 @@ function wireSuggestions({ input, items, markers, map, status, config }) {
   // is picked; shops matched on NAME open (one) or keep the list open (several);
   // anything else, including text that only matches shop addresses ("Boston", a
   // ZIP), goes to the address search.
-  const enter = () => {
+  // strict (a ?near= link): only a region, town or shop name typed in full is picked,
+  // so "Merrimac" is looked up rather than taken as the start of "Merrimack Valley".
+  const enter = (strict = false) => {
     if (!dropdown.hidden && activeIdx >= 0) { choose(rows[activeIdx]); return true; }
     const q = foldText(input.value);
     if (q.length < SUGGEST_MIN_CHARS) return false;
     const places = [...regions, ...towns];
     const exact = places.find((e) => e.nameKey === q);
     if (exact) { choose(exact); return true; }
+    if (strict) {
+      const named = shopEntries.filter((e) => e.titles.includes(q));
+      if (named.length === 1) { choose(named[0]); return true; }
+      return false;
+    }
     const starts = places.filter((e) => e.nameKey.startsWith(q));
     if (starts.length === 1) { choose(starts[0]); return true; }
     // A shop name typed in full wins even when longer names contain it.
@@ -874,14 +958,18 @@ function wireGeoSearch(items, markers, map, config) {
 
   const suggest = wireSuggestions({ input, items, markers, map, status, config });
 
-  const runSearch = async () => {
-    const query = (input?.value || '').trim();
-    if (!query) return;
+  // queries are tried in turn until one is found; label is what the status names.
+  const runSearch = async (queries = [(input?.value || '').trim()], label = queries[0]) => {
+    if (!queries[0]) return;
     setStatus(status, config.searchingText);
     try {
-      const hit = await geocodeQuery(query, config);
-      if (!hit) { setStatus(status, `No match for “${query}”.`); return; }
-      applyOrigin({ items, markers, map, status, config }, hit, query);
+      let hit = null;
+      for (const q of queries) {
+        hit = await geocodeQuery(q, config);
+        if (hit) break;
+      }
+      if (!hit) { setStatus(status, `No match for “${label}”.`); return; }
+      applyOrigin({ items, markers, map, status, config }, hit, label);
     } catch (err) {
       console.error('[cms-map] geo-search failed', err);
       setStatus(status, 'Search failed. Try again.');
@@ -903,6 +991,17 @@ function wireGeoSearch(items, markers, map, config) {
     closeAllPopups(markers);
     clearOrigin({ items, markers, map, status, config });
   });
+
+  // For ?near= links: the text is put in the box and run as if typed and Enter
+  // pressed. Only the address lookup gets the default state; the box keeps the text.
+  const searchFor = (text) => {
+    if (input) input.value = text;
+    if (suggest?.enter(true)) return;
+    suggest?.close();
+    const withState = withDefaultState(text, config.nearState);
+    runSearch(withState === text ? [text] : [withState, text], text);
+  };
+  return { searchFor };
 }
 
 // --- settings controls ----------------------------------------------------
@@ -1242,17 +1341,17 @@ function wireSettingsControls(items, markers, map, config) {
   // Destinations: hides only the destination dots. Shops, search and regions go
   // on working; a region fit afterwards leaves destinations out while it is off.
   const toggle = document.querySelector('[data-map-element="destinations-toggle"]');
+  const setShown = (on) => {
+    layerState.showDestinations = on;
+    toggle?.setAttribute('aria-checked', String(on));
+    for (const { marker, markerEl, item } of markers.values()) {
+      if (!isDestination(item)) continue;
+      markerEl.classList.toggle('is-layer-off', !on);
+      if (!on && marker.getPopup().isOpen()) marker.getPopup().remove();
+    }
+  };
   if (toggle) {
     if (!toggle.hasAttribute('tabindex')) toggle.tabIndex = 0;
-    const setShown = (on) => {
-      layerState.showDestinations = on;
-      toggle.setAttribute('aria-checked', String(on));
-      for (const { marker, markerEl, item } of markers.values()) {
-        if (!isDestination(item)) continue;
-        markerEl.classList.toggle('is-layer-off', !on);
-        if (!on && marker.getPopup().isOpen()) marker.getPopup().remove();
-      }
-    };
     setShown(toggle.getAttribute('aria-checked') !== 'false');
     toggle.addEventListener('click', (e) => { e.preventDefault(); setShown(!layerState.showDestinations); });
     toggle.addEventListener('keydown', (e) => {
@@ -1354,6 +1453,9 @@ function wireSettingsControls(items, markers, map, config) {
     if (locateInput) locateInput.value = '';
     clearUserLocation(ctx);
   });
+
+  // For ?place= links, which need the destination dots on.
+  return { showDestinations: setShown };
 }
 
 // GPS gives numbers, not a name. One reverse lookup (made only after the visitor

@@ -6,6 +6,41 @@ the Webflow custom code is updated by hand.
 Note: jsDelivr strips the leading `v` from semver tags. Tag `v1.0.1` is served
 at `@1.0.1`.
 
+## v1.28.0 — 2026-12-02
+
+### Added
+
+- **"Beefs near here" links.** URL parameters that open the Beef Map already searched
+  (`map-embed.js`). The page scrolls to the map unless the visitor has already scrolled.
+  - `?near=<text>`: the text goes in the search box and runs as if typed and Enter
+    pressed, but strictly: a region, town (with shops) or shop name typed in full is
+    picked; anything else is looked up and shows every shop within the radius ("6 shops
+    within 10 mi of Rockport"). The lookup adds ", MA" when the text has no state, ZIP
+    or comma (`data-map-near-state`, empty turns it off), and tries the bare text if
+    that finds nothing.
+  - `?region=<slug>`: selects the region, as its button does.
+  - `?place=<destination slug>`: turns the Things to Do dots on, marks that dot and
+    measures the radius from its own coordinates, with its name as the label. No lookup.
+  - `&r=<miles>`: sets the radius first; only a value the radius select offers.
+- **Link builder for CMS templates** (`webflow/map-link-embed.html`, Webflow only, not
+  served from jsDelivr). Its own HTML Embed in the Global Styles component. A wrapper
+  with `data-map-link="place|near|region"` and `data-map-link-value` (bound to a CMS
+  field) adds the parameter to every link inside it that points at `/beef-country-map`.
+  Wired on the Destinations Template (Plan your visit buttons: new R2 Button "Beefs
+  near here", value = Slug) and the Towns Template general CTA (value = Name).
+- `launch-audit/map_link_params_check.mjs` (outside this repo): 18 link cases.
+
+### Unchanged
+
+- Typed searches behave as before (the strict matching is for links only).
+
+To deploy: on the Beef Map page, bump `map-embed.js` to `@1.28.0` (page custom code,
+before `</body>`), then publish. `shop-card.js` and `map-embed.css` stay where they are.
+
+Tested 2026-12-02 against staging with the local file swapped in: Rockport (no shops),
+Beverly (town with shops), Cape Ann (as text and as `?region=`), Newburyport, MA,
+Topsfield Fair, `&r=5` and `&r=25`, an unknown slug, and the nine general-CTA towns.
+
 ## v1.27.0 — 2026-11-30
 
 ### Added

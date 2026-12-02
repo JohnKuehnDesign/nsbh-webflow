@@ -15,6 +15,8 @@ number in the Webflow custom code is bumped by hand.
 | `src/map/map-embed.css`  | Minimal styles for the runtime-injected marker and popup DOM |
 | `webflow/head-code.html` | Copy-paste block for Page Settings → Inside `<head>` |
 | `webflow/footer-code.html` | Copy-paste block for Page Settings → Before `</body>` |
+| `webflow/map-link-embed.html` | "Beefs near here" link builder: its own HTML Embed in the Global Styles component (see the map's URL parameters) |
+| `docs/beefs-near-here-links.md` | How to write "Beefs near here" links, for the site editor |
 | `src/consent/consent.js` | Opt-out analytics consent: the cookie banner, Decline, Cookie Settings, Global Privacy Control. Site-wide, top of head code |
 | `src/analytics/analytics.js` | Click events for shop card buttons: `shop_click` to GA4 (+ key events) and PostHog. Site-wide; sends nothing while analytics is off |
 | `webflow/site-analytics.html` | Copy-paste blocks for Site settings → Custom code: `consent.js` + gtag + PostHog (head) and `analytics.js` (footer) |
@@ -93,6 +95,36 @@ highlighted row. With none highlighted: a region or town typed in full, or the s
 of exactly one place name, is picked; one shop matched on its name opens, several
 keep the list open; anything else, including text that only matches shop addresses
 (a town outside the CMS, a ZIP), goes to the address search and its radius.
+
+### "Beefs near here" links (URL parameters)
+
+A link can open the map already searched. Plain-language guide for the client:
+`docs/beefs-near-here-links.md`.
+
+| Parameter | Does |
+|---|---|
+| `?near=<text>` | Puts the text in the search box and runs it. A region, a town with shops or a shop name typed in full is picked as from the suggestions; anything else is looked up and shows every shop within the radius. Adds ", MA" to the lookup when no state, ZIP or comma is given (`data-map-near-state`), then tries the bare text |
+| `?region=<slug>` | Selects the region, as its button does |
+| `?place=<destination slug>` | Turns the Things to Do dots on and measures from that destination's own dot, labelled with its name. No lookup |
+| `&r=<miles>` | Sets the radius first (only the select's values: 5, 10, 25, 50, 100) |
+
+Only one of `place`, `near`, `region` is used, in that order. The page scrolls to the map
+section unless the visitor has scrolled. A `?near=` link is stricter than typing: "Merrimac"
+is looked up rather than taken as the start of "Merrimack Valley".
+
+**From a CMS template.** Webflow can't build a link URL from a CMS field, so the field
+goes on a wrapper and `webflow/map-link-embed.html` (its own HTML Embed in the Global
+Styles component, every page) adds it to the map links inside:
+
+| Attribute | On |
+|---|---|
+| `data-map-link="place\|near\|region"` | A wrapper around an R2 Button linked to `/beef-country-map` |
+| `data-map-link-value` | The same wrapper, bound to the CMS field (Slug, Name) |
+| `data-map-link-path` | Optional; the map path if it ever moves |
+
+In use: the Destinations Template's Plan your visit button group (`place`, Slug; button
+"Beefs near here") and the Towns Template's `[data-town-general-cta]` (`near`, Name). An
+empty value or no script leaves the plain map link.
 
 ### Your location: pin and distance
 
@@ -226,6 +258,7 @@ Every value below can be set three ways. First match wins:
 | `data-map-searching-text` | `searchingText` | `Searching…` | Status while geocoding |
 | `data-map-empty-text` | `emptyText` | `No Beefs here. 😞` | Status when nothing is in range |
 | `data-map-item-noun` | `itemNoun` | `shop` | Noun in the result count. Pluralized with `s` |
+| `data-map-near-state` | `nearState` | `MA` | State added to a `?near=` link's lookup when the text names none. Empty turns it off |
 | `data-map-location-label` | `locationLabel` | `Your location` | Text shown in `locate-status` right after "use my location" (GPS), until the town name comes back. A typed address shows what was typed |
 | `data-map-region-color` | `regionColor` | `#35798c` | Colour of the pressed region's tint and outline (Harbor Blue) |
 | `data-map-region-opacity` | `regionOpacity` | `0.2` | Tint opacity; the outline is three times this. `0` turns the overlay off |
