@@ -11,12 +11,17 @@
     [Slug]           Slug
     [Region Name]    Region > Name
     [Region Slug]    Region > Slug
+    [Wikidata ID]    Wikidata ID (added 2026-12-03; Q-number only, filled for all 66 towns)
     [Created On]     Created On
     [Published On]   Published On
 
   Notes
   - addressLocality + addressRegion + addressCountry tell Google this is the town in MA
-    (Beverly, MA, US, not Beverly Hills). This is the job Jen's Wikidata idea (item 10) was meant to do.
+    (Beverly, MA, US, not Beverly Hills).
+  - sameAs (Jen's item 10, added 2026-12-03) names the exact town on Wikidata. It sits on
+    the TouristDestination ("about"), not the WebPage: the Wikidata item is the town.
+    Every live town has an ID; a new town needs one before publish, or its sameAs ends in
+    a bare ".../wiki/".
   - No image yet: towns have no Main Image. Add "image" once towns get photos.
   - No "description" inside "about" yet: Short Description is empty on most towns. Add it
     (bound to Short Description) once Jen's town descriptions are in.
@@ -32,6 +37,7 @@
   "about": {
     "@type": "TouristDestination",
     "name": "[Name]",
+    "sameAs": "https://www.wikidata.org/wiki/[Wikidata ID]",
     "address": {
       "@type": "PostalAddress",
       "addressLocality": "[Name]",
