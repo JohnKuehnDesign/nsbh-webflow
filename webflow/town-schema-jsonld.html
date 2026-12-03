@@ -1,0 +1,51 @@
+<!--
+  Towns Template JSON-LD (WebPage about a TouristDestination). Drafted 2026-12-02.
+  Where: Towns Template > Page settings > Schema markup.
+  Why by hand: the Data API only accepts plain JSON, so CMS-bound fields can't be written
+  through it. Paste this, then swap each [Field] placeholder for the CMS field with
+  "+ Add Field" (same as the Destinations and Regions templates).
+
+  Placeholders -> CMS field
+    [Name]           Name
+    [Schema State]   Schema State
+    [Slug]           Slug
+    [Region Name]    Region > Name
+    [Region Slug]    Region > Slug
+    [Created On]     Created On
+    [Published On]   Published On
+
+  Notes
+  - addressLocality + addressRegion + addressCountry tell Google this is the town in MA
+    (Beverly, MA, US, not Beverly Hills). This is the job Jen's Wikidata idea (item 10) was meant to do.
+  - No image yet: towns have no Main Image. Add "image" once towns get photos.
+  - No "description" inside "about" yet: Short Description is empty on most towns. Add it
+    (bound to Short Description) once Jen's town descriptions are in.
+-->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebPage",
+  "name": "[Name], [Schema State]: Beef shops and things to do",
+  "description": "Learn about Beef shops and things to do in [Name], [Schema State].",
+  "url": "https://www.northshorebeefhub.com/towns/[Slug]",
+  "inLanguage": "en",
+  "about": {
+    "@type": "TouristDestination",
+    "name": "[Name]",
+    "address": {
+      "@type": "PostalAddress",
+      "addressLocality": "[Name]",
+      "addressRegion": "[Schema State]",
+      "addressCountry": "US"
+    },
+    "containedInPlace": {
+      "@type": "Place",
+      "name": "[Region Name]",
+      "url": "https://www.northshorebeefhub.com/regions/[Region Slug]"
+    }
+  },
+  "datePublished": "[Created On]",
+  "dateModified": "[Published On]",
+  "isPartOf": { "@id": "https://www.northshorebeefhub.com/#website" }
+}
+</script>
