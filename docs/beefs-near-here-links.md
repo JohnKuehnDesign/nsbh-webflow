@@ -16,13 +16,14 @@ of the endings below. The page scrolls down to the map and shows a count, such a
 | The same, closer or wider | `&r=` and 5, 10, 25, 50 or 100 miles | `/beef-country-map?near=Rockport&r=5` |
 | A whole region | `?region=` and the region | `/beef-country-map?region=cape-ann` |
 | Shops around a Things to Do place | `?place=` and its slug | `/beef-country-map?place=topsfield-fair` |
+| One shop, with its card open | `?shop=` and its slug or name | `/beef-country-map?shop=110-roast-beef-haverhill` |
 
 **`?near=`** works like typing in the map's search box:
 
 - A town that has shops (Beverly, Newburyport) zooms to its shops: "8 shops in Beverly."
 - A town without shops (Rockport), a beach or a street address shows every shop within
   10 miles: "6 shops within 10 mi of Rockport."
-- A region name (Cape Ann) or a shop's full name works too.
+- A region name (Cape Ann), a shop's full name or a shop's slug works too.
 - Spaces are fine: `?near=Salisbury Beach`. Massachusetts is assumed. For another state,
   add it: `?near=Hampton, NH`.
 
@@ -33,6 +34,11 @@ of the endings below. The page scrolls down to the map and shows a count, such a
 `/destinations/topsfield-fair` gives `topsfield-fair`. It measures from the place's exact
 spot on the map, with no lookup. Each Things to Do page already has a "Beefs near here"
 button that does this, so you don't need to write these by hand.
+
+**`?shop=`** opens one shop's card on the map. Use its slug from the CMS
+(`110-roast-beef-haverhill`) or its full name, spaces and all (`?shop=110 Roast Beef`).
+A few names belong to more than one shop, such as Kelly's Roast Beef. Those need the
+slug, or the CMS Name with the town in brackets (`?shop=Kelly's Roast Beef (Revere)`).
 
 ## Built in
 
@@ -46,3 +52,5 @@ button that does this, so you don't need to write these by hand.
 - A town opens on the wrong place: add the state or a nearby landmark.
 - The map opens on everything: the slug or region name doesn't match. Copy it from the
   page address.
+- A `?shop=` link opens no card: the name is misspelled or shared by two shops. Use the
+  slug.

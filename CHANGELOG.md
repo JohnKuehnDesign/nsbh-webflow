@@ -6,6 +6,27 @@ the Webflow custom code is updated by hand.
 Note: jsDelivr strips the leading `v` from semver tags. Tag `v1.0.1` is served
 at `@1.0.1`.
 
+## v1.29.0 — 2026-12-03
+
+### Added
+
+- **`?shop=` map link.** Opens one shop's card, as picking it from the suggestions does
+  (`map-embed.js`). Takes the shop's CMS slug (`?shop=110-roast-beef-haverhill`,
+  case ignored) or its display name or Name in full (`?shop=110 Roast Beef`,
+  `?shop=Kelly's Roast Beef (Revere)`). A name two shops share matches neither: the
+  plain map opens with a console warning. Comes first: a link with `?shop=` ignores
+  `?place=`, `?near=` and `?region=`.
+- **`?near=` takes a shop slug.** Same lookup as `?shop=`, after the town and region
+  names, so a town or region still wins and anything unmatched is looked up as before.
+
+### Unchanged
+
+- Typed searches (the slug match is for links only), `?place=`, `?region=`, `&r=`.
+- `webflow/map-link-embed.html` still adds only `place`, `near` or `region`.
+
+To deploy: on the Beef Map page, bump `map-embed.js` to `@1.29.0` (page custom code,
+before `</body>`), then publish.
+
 ## v1.28.0 — 2026-12-02
 
 ### Added

@@ -249,14 +249,17 @@ function boot() {
 
 // --- "Beefs near here" links ------------------------------------------------
 //
-// URL parameters that open the map already searched. Only one of the first three is
+// URL parameters that open the map already searched. Only one of the first four is
 // used (in this order):
+//   ?shop=<slug or name>       opens that shop's card: its CMS slug, or its name in full
+//                              (display name or Name, as a shop name is matched in the
+//                              search). A name two shops share matches neither.
 //   ?place=<destination slug>  a Things to Do item's own dot: shops within the radius
 //                              of its coordinates, labelled with its name. No lookup.
 //   ?near=<text>               the text goes in the search box and runs as if typed and
 //                              Enter pressed: a town with shops fits to them, a region
-//                              selects it, a shop name opens its card, anything else is
-//                              looked up and shows every shop within the radius. The
+//                              selects it, a shop name or slug opens its card, anything
+//                              else is looked up and shows every shop within the radius. The
 //                              lookup adds ", MA" (data-map-near-state) when no state is
 //                              given, and tries the bare text if that finds nothing.
 //   ?region=<slug>             selects the region, as its button does.
@@ -268,8 +271,8 @@ const LINK_SCROLL_LIMIT = 100;
 function readLinkParams() {
   const p = new URLSearchParams(window.location.search);
   const get = (k) => (p.get(k) || '').trim();
-  const out = { place: get('place'), near: get('near'), region: get('region'), r: parseFloat(get('r')) };
-  return out.place || out.near || out.region ? out : null;
+  const out = { shop: get('shop'), place: get('place'), near: get('near'), region: get('region'), r: parseFloat(get('r')) };
+  return out.shop || out.place || out.near || out.region ? out : null;
 }
 
 function scrollToMap(mapEl) {
@@ -286,6 +289,10 @@ function applyLinkParams(params, { items, markers, map, config, search, controls
   const allowed = radiusSelects().some((s) => Array.from(s.options).some((o) => optionMiles(o) === params.r));
   if (allowed) setRadius(params.r);
 
+  if (params.shop) {
+    if (!search?.openShop(params.shop)) console.warn(`[cms-map] ?shop="${params.shop}" matches no single shop on the map`);
+    return;
+  }
   if (params.place) {
     const it = items.find((x) => x.id === params.place && isDestination(x));
     if (!it) { console.warn(`[cms-map] ?place="${params.place}" is not a destination on the map`); return; }
@@ -763,7 +770,7 @@ function wireSuggestions({ input, items, markers, map, status, config }) {
     const nameKey = foldText(`${name} ${d.name || ''}`);
     return {
       kind: 'shop', item, name, address: d.address || '', nameKey, key: `${nameKey} ${foldText(d.address)}`,
-      titles: [foldText(name), foldText(d.name)],
+      titles: [foldText(name), foldText(d.name)], slug: (d.id || '').toLowerCase(),
     };
   });
 
@@ -894,6 +901,22 @@ function wireSuggestions({ input, items, markers, map, status, config }) {
   // ZIP), goes to the address search.
   // strict (a ?near= link): only a region, town or shop name typed in full is picked,
   // so "Merrimac" is looked up rather than taken as the start of "Merrimack Valley".
+  // For links: a shop's slug, or its name in full when only one shop has it.
+  const shopFor = (text) => {
+    const raw = String(text || '').trim().toLowerCase();
+    const bySlug = raw && shopEntries.find((e) => e.slug === raw);
+    if (bySlug) return bySlug;
+    const q = foldText(text);
+    const named = q ? shopEntries.filter((e) => e.titles.includes(q)) : [];
+    return named.length === 1 ? named[0] : null;
+  };
+  const openShop = (text) => {
+    const entry = shopFor(text);
+    if (!entry || !markers.get(entry.item.id)) return false;
+    choose(entry);
+    return true;
+  };
+
   const enter = (strict = false) => {
     if (!dropdown.hidden && activeIdx >= 0) { choose(rows[activeIdx]); return true; }
     const q = foldText(input.value);
@@ -902,8 +925,9 @@ function wireSuggestions({ input, items, markers, map, status, config }) {
     const exact = places.find((e) => e.nameKey === q);
     if (exact) { choose(exact); return true; }
     if (strict) {
-      const named = shopEntries.filter((e) => e.titles.includes(q));
-      if (named.length === 1) { choose(named[0]); return true; }
+      // Links only: a shop slug works here too (a town or region name still wins).
+      const shop = shopFor(input.value);
+      if (shop) { choose(shop); return true; }
       return false;
     }
     const starts = places.filter((e) => e.nameKey.startsWith(q));
@@ -944,7 +968,7 @@ function wireSuggestions({ input, items, markers, map, status, config }) {
   });
 
   setOpen(false);
-  return { enter, close: () => setOpen(false) };
+  return { enter, openShop, close: () => setOpen(false) };
 }
 
 // --- geo search ----------------------------------------------------------
@@ -1001,7 +1025,9 @@ function wireGeoSearch(items, markers, map, config) {
     const withState = withDefaultState(text, config.nearState);
     runSearch(withState === text ? [text] : [withState, text], text);
   };
-  return { searchFor };
+  // For ?shop= links.
+  const openShop = (text) => suggest?.openShop(text) || false;
+  return { searchFor, openShop };
 }
 
 // --- settings controls ----------------------------------------------------

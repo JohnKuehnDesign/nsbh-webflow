@@ -103,12 +103,13 @@ A link can open the map already searched. Plain-language guide for the client:
 
 | Parameter | Does |
 |---|---|
-| `?near=<text>` | Puts the text in the search box and runs it. A region, a town with shops or a shop name typed in full is picked as from the suggestions; anything else is looked up and shows every shop within the radius. Adds ", MA" to the lookup when no state, ZIP or comma is given (`data-map-near-state`), then tries the bare text |
+| `?shop=<slug or name>` | Opens that shop's card, as picking it from the suggestions does. Takes the CMS slug, or the display name or Name in full; a name two shops share matches neither (console warning, plain map) |
+| `?near=<text>` | Puts the text in the search box and runs it. A region, a town with shops, a shop slug or a shop name typed in full is picked as from the suggestions; anything else is looked up and shows every shop within the radius. Adds ", MA" to the lookup when no state, ZIP or comma is given (`data-map-near-state`), then tries the bare text |
 | `?region=<slug>` | Selects the region, as its button does |
 | `?place=<destination slug>` | Turns the Things to Do dots on and measures from that destination's own dot, labelled with its name. No lookup |
 | `&r=<miles>` | Sets the radius first (only the select's values: 5, 10, 25, 50, 100) |
 
-Only one of `place`, `near`, `region` is used, in that order. The page scrolls to the map
+Only one of `shop`, `place`, `near`, `region` is used, in that order. The page scrolls to the map
 section unless the visitor has scrolled. A `?near=` link is stricter than typing: "Merrimac"
 is looked up rather than taken as the start of "Merrimack Valley".
 
