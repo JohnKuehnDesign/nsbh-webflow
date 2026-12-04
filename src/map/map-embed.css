@@ -90,7 +90,7 @@
 /* Transition is suppressed while the map is animating (.is-moving is toggled by
    map movestart/moveend in map-embed.js) to prevent the pins dragging visually. */
 [data-map-element="viewport"]:not(.is-moving) .cms-map-marker {
-  transition: transform 120ms ease;
+  transition: transform 120ms ease, opacity 160ms ease;
 }
 
 .cms-map-marker:hover,
@@ -218,6 +218,14 @@
   box-shadow:
     0 0 0 3px color-mix(in srgb, var(--map-marker-highlight, #7ddfae) 40%, transparent),
     0 0 12px 5px color-mix(in srgb, var(--map-marker-highlight, #7ddfae) 65%, transparent);
+}
+
+/* While tags are chosen (map-embed.js applyTagHighlight), the shops that do not
+   match fade back so the ringed ones stand out. They stay clickable, and come back
+   to full strength on hover, on focus and while their card is open. Destinations
+   are left alone. !important: MapLibre writes an inline opacity on every marker. */
+[data-map-element="viewport"].is-tag-highlighting .cms-map-marker:not(.is-destination):not(.is-tag-match):not(.is-active):not(:hover):not(:focus-visible) {
+  opacity: var(--map-marker-dim-opacity, 0.35) !important;
 }
 
 /* An open card sits above every dot, highlighted or not. */

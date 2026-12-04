@@ -6,6 +6,44 @@ the Webflow custom code is updated by hand.
 Note: jsDelivr strips the leading `v` from semver tags. Tag `v1.0.1` is served
 at `@1.0.1`.
 
+## v1.32.0 — 2026-12-04
+
+### Added
+
+- **Menu row on the map.** Chips can sit in groups: `data-map-tag-group` on a row's
+  wrapper (`amenity`, `menu`). A shop must carry every chosen tag across both rows to
+  be highlighted (AND). Each `tag-clear` inside a group clears only that group; one
+  outside any group clears everything (`map-embed.js`).
+- **Dimming.** While any tag is chosen the viewport carries `.is-tag-highlighting` and
+  shop dots that do not match fade to `--map-marker-dim-opacity` (default `0.35`).
+  They stay clickable and come back on hover, focus and while their card is open.
+  `!important` because MapLibre writes an inline opacity (`map-embed.css`).
+- **Cards skip the Menu row.** Chips inside `[data-shop-card-tags="off"]` drive the
+  map highlight but never show on a card (`shop-card.js`).
+
+### Changed
+
+- **Tag pages load per tag.** `loadTags(options, slugs?)` reads only the given tags'
+  pages and caches each one; the map reads the chosen tags' pages, a card only the
+  pages of the chips that show on cards. A page that fails is tried again next time.
+  A chip pressed while pages are loading wins over the earlier press.
+
+### Designer (Beef Map page)
+
+- Highlight section: the amenity row gets `data-map-tag-group="amenity"` and its
+  Shop Tags list a Tag Group = Amenity filter. A duplicate becomes the Menu row:
+  Tag Group = Menu Category filter, `data-map-tag-group="menu"`,
+  `data-shop-card-tags="off"`.
+- Already live: the card templates component's hidden Shop Tags list is filtered
+  Tag Group = Amenity, and the inline-card templates hide non-amenity items
+  (see README "Inline cards").
+
+To deploy: on the Beef Map page (Page settings → custom code), bump `map-embed.css`,
+`shop-card.js` and `map-embed.js` to `@1.32.0`, set the Seafood and Bowls Shop Tags
+to ready, then publish. The Fall and Spring Guides can stay on their `shop-card.js`
+version (no chips there); bumping them only trims which tag pages a card reads. Ship the script
+with the Menu row: the older `shop-card.js` would show menu chips on map cards.
+
 ## v1.31.0 — 2026-12-03
 
 ### Added

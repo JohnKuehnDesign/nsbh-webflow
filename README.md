@@ -236,8 +236,10 @@ shop-to-tag link comes from each **Shop Tag's own page**.
 
 | Attribute | On |
 |---|---|
-| `data-map-element="tag"` + `data-slug` (bound to the tag's slug) | Each chip in the panel's Highlight list (a `<button>`) |
-| `data-map-element="tag-clear"` | The Highlight Clear link |
+| `data-map-element="tag"` + `data-slug` (bound to the tag's slug) | Each chip in the panel's Highlight lists (a `<button>`) |
+| `data-map-element="tag-clear"` | A Clear link. Inside a `data-map-tag-group` it clears only that group's chips; anywhere else it clears every chip |
+| `data-map-tag-group` (`amenity`, `menu`) | The wrapper of one row of chips (the Amenity row, the Menu row) |
+| `data-shop-card-tags="off"` | On the Menu row's wrapper: its chips drive the map highlight but never show on a card |
 | `data-map-element="tag-shop"` + `data-id` (bound to the shop slug) | Each item of the hidden Shops list(s) on the **Shop Tags template page** |
 | `data-map-slot="tags"` / `"tag"` / `"tag-icon"` / `"tag-name"` | The card template's tags row, one tag, its icon embed, and its name text |
 
@@ -247,11 +249,18 @@ shops gets a second list set to start at item 101, with the same attributes. The
 template page must be **published**, and should carry
 `<meta name="robots" content="noindex, follow">` and be excluded from the sitemap.
 
-On the first chip press or popup open the script fetches `/shop-tags/<slug>` for each
-chip (`data-map-tag-page-path` changes the prefix) and caches the shop ids. Pressing
-chips gives shops with **every** chosen tag a light-green ring and mint glow
-(`--map-marker-highlight`, `--map-marker-highlight-ring`); other dots are left as they
-are. The chips toggle `aria-pressed` and an `is-active` class: style the pressed look in
+The script fetches `/shop-tags/<slug>` (`data-map-tag-page-path` changes the prefix)
+the first time a tag is needed and caches the shop ids: the map reads only the chosen
+tags' pages, a card only the pages of the chips that show on cards. Pressing chips
+gives shops with **every** chosen tag, across both rows, a light-green ring and mint
+glow (`--map-marker-highlight`, `--map-marker-highlight-ring`); the other shop dots
+fade back (`--map-marker-dim-opacity`, default `0.35`) but stay clickable, and return
+to full strength on hover, focus and while their card is open. Destinations are left
+as they are.
+
+Which shops carry a tag is read from the tag pages only, never from cards, so a
+filter or conditional visibility on a card's Shop Tags list does not change the map.
+Never filter or hide items in the Shops lists on the Shop Tags template page. The chips toggle `aria-pressed` and an `is-active` class: style the pressed look in
 Designer on a combo class named `is-active` (keep a hidden keeper element carrying the
 combo so clean-up does not remove it).
 
@@ -513,8 +522,8 @@ premium seal for every page (default `all`; the map's `data-map-premium` is only
 fallback).
 
 **Tags.** The tags row takes each tag's icon and name from the hidden Shop Tags list
-in the component (items marked `data-shop-card="tag"` with `data-slug`), or from the
-map's filter chips. Which shops carry a tag still comes from the tag pages.
+in the component (items marked `data-shop-card="tag"` with `data-slug`, filtered Tag
+Group = Amenity), or from the map's filter chips outside `[data-shop-card-tags="off"]`. Which shops carry a tag still comes from the tag pages.
 
 **Shop lists.** A list of shops that should open cards (the region lists on the map
 page and the guide chips):
@@ -566,7 +575,7 @@ through the list reads only shop names.
 **API** (`window.NSBHShopCard`): `build`, `popupHtml`, `fillTags`, `loadTags`,
 `fillDistance`, `setOrigin`, `findSource`. Notes are at the top of the file.
 
-### Inline cards (Destinations, Regions and Log post templates)
+### Inline cards (Destinations, Regions, Log post and Towns templates)
 
 These pages show shops as cards in the page, not popovers, so they use no script (see
 "Why some pages need the script" above). Each template's Collection Item copies the
@@ -578,7 +587,10 @@ component's `shop-card-r2_*` classes and order, with the `is-inline` combo on
 2. `_eyebrow` > `_eyebrow-group` (Region / Name, `_eyebrow-sep` "/"), then Town / Name
 3. `_title` > `_name` (H3, Display Name) + `_address`
 4. `_note` (Short Description)
-5. `_tags` > nested Shop Tags list > `_tag` (icon in `map-UI_svg-embed` + Name)
+5. `_tags` (`data-hide-empty`) > nested Shop Tags list > `_tag` (icon in
+   `map-UI_svg-embed` + Name). The Collection Item has conditional visibility "Tag
+   Group is any of Amenity" (a nested list can't take a Filter), so menu tags stay off
+   cards; `data-hide-empty` hides the row when no amenity is left.
 6. `_actions` > `_links` (Directions → Google Business Map Link, Call now → Phone
    Number, Visit site → Website, all `_link`), then Order now → Order Link
    (`_button`). Same order as the component.
@@ -601,7 +613,7 @@ Order now directly after Visit site). It was removed on 2026-11-18 with the new 
 
 **A design change to the shop card has to be made in four places:** the component
 (`shop-card-template_component`, which covers The Map and the guides) and, by hand,
-the three inline copies (Destinations, Regions, Log post). The `shop-card-r2_*`
+the four inline copies (Destinations, Regions, Log post, Towns). The `shop-card-r2_*`
 classes are shared, so a class style change reaches all of them at once; a change to
 structure, bindings, attributes or copy does not. The same goes for a new Shop Tag:
 it shows on inline cards automatically (nested list), but script-built cards read

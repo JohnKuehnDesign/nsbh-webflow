@@ -34,8 +34,10 @@
 //                                         card template component: each item holds the
 //                                         tag's SVG icon and name, reused in the card's
 //                                         tags row. The map's filter chips
-//                                         ([data-map-element="tag"]) count too. With
-//                                         neither, the tags row stays hidden.
+//                                         ([data-map-element="tag"]) count too, except
+//                                         chips inside [data-shop-card-tags="off"]
+//                                         (the map's Menu group). With neither, the
+//                                         tags row stays hidden.
 //   [data-shop-card="templates"]          The component root. Hide it with one site-wide
 //                                         CSS rule: [data-shop-card="templates"] { display: none; }
 //   data-shop-card-premium="all|cms|none" Optional, on [data-map-template="shop"].
@@ -45,7 +47,8 @@
 //   popupHtml(source, options)   -> card HTML with the distance flag in front (map popup)
 //   distanceFlagHtml(kind)       -> the template's distance flag alone, hidden (map chip)
 //   fillTags(root, shopId, options)    fills the tags row inside root (async)
-//   loadTags(options)            -> Promise of { byTag, byShop } (tag slug <-> shop ids)
+//   loadTags(options, slugs?)    -> Promise of { byTag, byShop } (tag slug <-> shop ids);
+//                                reads only the given tags' pages (all chips' when omitted)
 //   fillDistance(root, point)    shows or hides the "X miles away" flag inside root
 //   setOrigin(point | null)      the visitor's place, { lat, lng }; refreshes an open card
 //   findSource(id)               -> the data element for a shop slug
@@ -268,14 +271,19 @@
   // Shop Tag's own page lists the shops that carry it (a hidden Shops list filtered
   // "Shop Tags contains the current Shop Tag", every item marked
   // [data-map-element="tag-shop"] with data-id = the shop slug). The tag chips give
-  // the slugs; their pages are fetched once, the first time tags are needed, and
-  // flipped into a shop -> tags lookup.
+  // the slugs; each page is fetched once, the first time that tag is needed (a card
+  // needs only the tags it shows, the map only the tags chosen), and flipped into a
+  // shop -> tags lookup.
   const tags = {
     proto: null,          // outerHTML of the template tag element in the shop card
-    ready: null,          // Promise for the loaded lookup, or null before the first use
-    byTag: new Map(),     // tag slug -> Set of shop ids
-    byShop: new Map(),    // shop id  -> [tag slug, ...] in chip order
+    pages: new Map(),     // tag slug -> Promise for its page (dropped if it failed)
+    byTag: new Map(),     // tag slug -> Set of shop ids, for the pages read so far
+    byShop: new Map(),    // shop id  -> [tag slug, ...] in chip order, same pages
   };
+
+  // Chips inside an element marked data-shop-card-tags="off" (the map's Menu group)
+  // still drive the map highlight but never show on a card.
+  const onCard = (chip) => !chip.closest('[data-shop-card-tags="off"]');
 
   // Where a tag's icon and name come from: the map's filter chips, and the hidden
   // Shop Tags list inside the card templates component ([data-shop-card="tag"]), so
@@ -290,52 +298,56 @@
     });
   }
 
-  // A tag whose page cannot be read is skipped with a warning; if any failed, the
-  // next use tries again.
-  function loadTags(opts) {
-    if (tags.ready) return tags.ready;
-    const { tagPagePath } = options(opts);
-    const slugs = [...new Set(tagChips().map((c) => c.dataset.slug).filter(Boolean))];
-    let failed = false;
-    tags.ready = Promise.all(slugs.map(async (slug) => {
-      try {
-        const url = new URL(tagPagePath + encodeURIComponent(slug), window.location.origin);
-        const res = await fetch(url, { headers: { Accept: 'text/html' } });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
-        const ids = new Set();
-        for (const el of doc.querySelectorAll('[data-map-element="tag-shop"]')) {
-          if (el.dataset.id) ids.add(el.dataset.id);
-        }
-        tags.byTag.set(slug, ids);
-      } catch (err) {
-        failed = true;
-        console.warn(`[shop-card] could not read the shops for tag "${slug}"`, err);
+  // A tag whose page cannot be read is skipped with a warning; the next use tries it
+  // again.
+  async function readTagPage(slug, tagPagePath) {
+    try {
+      const url = new URL(tagPagePath + encodeURIComponent(slug), window.location.origin);
+      const res = await fetch(url, { headers: { Accept: 'text/html' } });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+      const ids = new Set();
+      for (const el of doc.querySelectorAll('[data-map-element="tag-shop"]')) {
+        if (el.dataset.id) ids.add(el.dataset.id);
       }
+      tags.byTag.set(slug, ids);
+    } catch (err) {
+      tags.pages.delete(slug);
+      console.warn(`[shop-card] could not read the shops for tag "${slug}"`, err);
+    }
+  }
+
+  // Reads the pages of the given tag slugs (every chip's tag when none are given)
+  // and resolves to the lookup for all the pages read so far.
+  function loadTags(opts, slugs) {
+    const { tagPagePath } = options(opts);
+    const order = [...new Set(tagChips().map((c) => c.dataset.slug))];
+    const wanted = slugs ? [...new Set(slugs)].filter(Boolean) : order;
+    return Promise.all(wanted.map((slug) => {
+      if (!tags.pages.has(slug)) tags.pages.set(slug, readTagPage(slug, tagPagePath));
+      return tags.pages.get(slug);
     })).then(() => {
       tags.byShop.clear();
-      for (const slug of slugs) {
+      for (const slug of order) {
         for (const id of tags.byTag.get(slug) || []) {
           if (!tags.byShop.has(id)) tags.byShop.set(id, []);
           tags.byShop.get(id).push(slug);
         }
       }
-      const lookup = { byTag: tags.byTag, byShop: tags.byShop };
-      if (failed) tags.ready = null;
-      return lookup;
+      return { byTag: tags.byTag, byShop: tags.byShop };
     });
-    return tags.ready;
   }
 
   // Adds one tag element per tag the shop carries to the card's tags row. The icon
   // and the name come from the chip with the same slug, so nothing is duplicated in
-  // the card template. With no tags, or no chips, the row stays hidden.
+  // the card template. Only chips that show on cards count (see onCard). With no
+  // tags, or no chips, the row stays hidden.
   async function fillTags(root, shopId, opts) {
     if (!root || !tags.proto) return;
-    await loadTags(opts);
+    const chips = new Map(tagChips().filter(onCard).map((c) => [c.dataset.slug, c]));
+    await loadTags(opts, [...chips.keys()]);
     const box = root.querySelector(`[data-map-tags="${CSS.escape(shopId)}"]`);
     if (!box || box.children.length) return;
-    const chips = new Map(tagChips().map((c) => [c.dataset.slug, c]));
     const tpl = document.createElement('template');
     for (const slug of tags.byShop.get(shopId) || []) {
       const chip = chips.get(slug);

@@ -1117,8 +1117,13 @@ function wireGeoSearch(items, markers, map, config) {
 // Either way of setting a place draws the pin, writes locate-status and adds a
 // distance flag to the cards; neither moves the camera or runs the radius search.
 //   tag               buttons with data-slug (the Shop Tag's slug); click toggles
-//                     highlighting shops that carry every chosen tag
-//   tag-clear         drops every chosen tag
+//                     highlighting shops that carry every chosen tag, across every
+//                     group (Open Late + Seating + Subs = shops with all three)
+//   tag-clear         drops the chosen tags of its group: inside an element with
+//                     data-map-tag-group (e.g. "amenity", "menu") only that group's
+//                     chips, anywhere else every chosen tag. Any number of them.
+// While any tag is chosen the viewport carries .is-tag-highlighting, and the shop
+// dots that do not match fade back (map-embed.css); they stay clickable.
 // Tags are explained under "Shop tags" below.
 
 // --- shop tags --------------------------------------------------------------
@@ -1129,18 +1134,22 @@ function wireGeoSearch(items, markers, map, config) {
 const tagState = {
   selected: new Set(),  // tag slugs currently highlighted
   statusSet: false,     // true while the status line shows the "no match" text
+  run: 0,               // bumped per apply, so only the latest press paints
 };
 
 const tagChips = () => Array.from(document.querySelectorAll('[data-map-element="tag"]'));
 
-// Dims the shop dots that do not carry every chosen tag. Destinations have no tags
-// and are left as they are.
+// Rings the shop dots that carry every chosen tag and fades the rest back.
+// Destinations have no tags and are left as they are. Only the chosen tags' pages
+// are read.
 async function applyTagHighlight({ markers, status, config }) {
-  const chosen = [...tagState.selected];
-  const lookup = chosen.length ? await shopCard()?.loadTags({ tagPagePath: config.tagPagePath }) : null;
-  // A chip pressed or cleared while the lookup was loading wins.
+  const run = ++tagState.run;
   const now = [...tagState.selected];
   const on = now.length > 0;
+  const lookup = on ? await shopCard()?.loadTags({ tagPagePath: config.tagPagePath }, now) : null;
+  // A chip pressed or cleared while the pages were loading has its own run; it wins.
+  if (run !== tagState.run) return;
+  document.querySelector('[data-map-element="viewport"]')?.classList.toggle('is-tag-highlighting', on && !!lookup);
   let matches = 0;
   for (const { markerEl, item } of markers.values()) {
     if (isDestination(item)) continue;
@@ -1552,8 +1561,9 @@ function wireSettingsControls(items, markers, map, config) {
     reapplyOrigin(ctx);
   });
 
-  // Tags: chips toggle; a shop must carry every chosen tag to stay bright. Clear
-  // drops them all. The tag pages load on the first press.
+  // Tags: chips toggle; a shop must carry every chosen tag, in every group, to stay
+  // bright. A group's Clear drops that group's tags; one outside any group drops
+  // them all. A tag's page loads the first time it is chosen.
   const chips = tagChips();
   for (const c of chips) setPressed(c, false);
   const syncChips = () => {
@@ -1569,12 +1579,19 @@ function wireSettingsControls(items, markers, map, config) {
       applyTagHighlight(ctx);
     });
   }
-  document.querySelector('[data-map-element="tag-clear"]')?.addEventListener('click', (e) => {
-    e.preventDefault();
-    tagState.selected.clear();
-    syncChips();
-    applyTagHighlight(ctx);
-  });
+  for (const clear of document.querySelectorAll('[data-map-element="tag-clear"]')) {
+    clear.addEventListener('click', (e) => {
+      e.preventDefault();
+      const group = clear.closest('[data-map-tag-group]');
+      if (group) {
+        for (const c of chips) if (group.contains(c)) tagState.selected.delete(c.dataset.slug);
+      } else {
+        tagState.selected.clear();
+      }
+      syncChips();
+      applyTagHighlight(ctx);
+    });
+  }
 
   // Location: the browser is asked only when the visitor presses the button. The
   // place it finds, or the address typed beside it, becomes the visitor's location:
