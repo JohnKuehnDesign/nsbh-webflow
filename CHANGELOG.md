@@ -6,6 +6,65 @@ the Webflow custom code is updated by hand.
 Note: jsDelivr strips the leading `v` from semver tags. Tag `v1.0.1` is served
 at `@1.0.1`.
 
+## v1.30.0 — 2026-12-03
+
+### Added
+
+- **Location chip.** `[data-map-element="locate-chip"]`, the "Your location is not set"
+  box on the map (`map-embed.js`). While nothing is set, or after a problem, the whole
+  chip is a button that asks the browser for the visitor's place, as the locate button
+  does (`role="button"`, Tab stop, Enter and Space). Once set it reads "Your location:
+  Beverly, MA" (`data-map-location-prefix` + the place). The chip carries
+  `data-map-location-state` (`unset`, `locating`, `set`, `error`) and the classes
+  `is-locating`, `is-set`, `is-error` and `is-action` for Designer. Every `locate-chip`
+  on the page is wired; the attribution lift and width cap apply only to the one over
+  the map (`data-map-chip-inset`, set by the script).
+- **Legend on the map.** `[data-map-element="legend-inset"]` becomes a map control,
+  bottom-right, 10px above the attribution (`map-embed.js` + `map-embed.css`).
+- **Chip stays clear of the attribution and legend.** While the open attribution
+  would cover the chip (small desktop, phone), the chip sits above it (`is-lifted`) and
+  drops back when it closes; the chip never runs under the legend, wrapping instead.
+- `data-map-locate-error-text` and `data-map-locate-unavailable-text` for the two
+  browser-location messages.
+
+### Changed
+
+- Every `[data-map-element="locate"]` is wired, not only the first, and every
+  `locate-status` is written (each keeps its own Designer text for "not set").
+- Browser-location messages now point below the map: "Couldn’t get your location. Enter
+  an address below." (was "Could not get your location. Enter an address instead.").
+- `data-map-location-label` defaults to "Current position" (was "Your location", which
+  would read "Your location: Your location" in the chip).
+- `locate-status` gets `aria-live="polite"` when Designer has not set one.
+
+### Designer (Beef Map page, staging)
+
+- Chip bottom-left on the map (`map-location_chip`, combo `is-action` for cursor, hover
+  and focus ring), plain text: "Your location is not set" until set.
+- Legend inset (`map-legend_inset`) with the dots stacked (`map-legend-keys-inline
+  is-stacked`), left-aligned.
+- Under the map, one line at 1280px and up and on tablet (label above it from 992 to
+  1279px and on phones): "Show My
+  Location", the "Use my location" button (`map-location_button`, the chip's look with a
+  small crosshair), the address field (2.5rem tall) and Clear, 1rem
+  from the field as Search is from the search field. On phones the chip and the legend
+  inset are hidden: a phone-only legend (`map-legend-keys-inline is-mobile`) sits under
+  the map, Clear moves beside the label (as in the settings panel), and a plain status
+  line (`map-location_status`, a second `locate-status`) sits under the controls. Clear
+  sits outside the form now, in a small form of their own
+  (`map-location_form-block` / `map-location_form`, form name "Map Location"). The Show
+  My Location group left the settings panel.
+- The phone status line is wrapped in a second `locate-chip` (`map-location_status`,
+  combo `is-action` for the cursor and focus ring), so tapping "Your location is not
+  set" asks the browser, as on the map.
+- The address field and its form grow to fill the line, pushing Clear to the right
+  edge at every width (`map-location_form-block` and the field's combo: flex-grow 1).
+- Green location pin: the crosshair sat about 1px low (the SVG was inline, on the
+  text baseline). `my-location_svg` is now `display: flex`.
+
+To deploy: on the Beef Map page, bump `map-embed.js` and `map-embed.css` to `@1.30.0`
+(page custom code), then publish.
+
 ## v1.29.0 — 2026-12-03
 
 ### Added

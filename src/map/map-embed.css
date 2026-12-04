@@ -225,6 +225,33 @@
   z-index: 2;
 }
 
+/* The dot key on the map (map-embed.js addLegendControl). Hidden until the script
+   makes it a map control, so it never shows in its Designer spot first. As a control
+   it takes MapLibre's corner spacing, so its own position and offsets are dropped.
+   It holds no controls, so clicks pass through to the dots under it. */
+[data-map-element="legend-inset"]:not(.maplibregl-ctrl) {
+  visibility: hidden;
+}
+.maplibregl-ctrl.cms-map-legend {
+  position: relative;
+  inset: auto;
+  pointer-events: none;
+  /* The compact attribution below already keeps a 10px margin on top, so this
+     leaves one 10px gap, the same as the attribution's distance from the edge. */
+  margin-bottom: 0;
+}
+
+/* The location chip, lifted above the open attribution when they would overlap
+   (map-embed.js keepChipClearOfAttribution). Beats the chip's Designer bottom. */
+[data-map-chip-inset].is-lifted {
+  bottom: var(--cms-map-chip-lift, 1rem);
+}
+/* Never wider than the space left of the legend. The state attribute (set by the
+   script) lifts this above the chip's Designer class. */
+[data-map-chip-inset][data-map-location-state] {
+  max-width: min(calc(100% - 4rem), var(--cms-map-chip-room, 100%));
+}
+
 /* The visitor's own place. With a [data-map-template="location"] block the pin looks
    like that block (Designer's); this plain dot is only the fallback without one. */
 .cms-map-location-pin:not([class*="my-location"]) {

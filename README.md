@@ -141,7 +141,41 @@ place. Neither moves the camera or runs the radius search; the search bar does t
 - **Status:** `locate-status` shows what was typed. For GPS it shows
   `data-map-location-label` at once, then "Town, ST" (or the ZIP when there is no town)
   from one Nominatim reverse lookup; if that fails the label stays. Its Designer text
-  ("Not set") shows when nothing is chosen.
+  ("Not set") shows when nothing is chosen. The script adds `aria-live="polite"` to it.
+- **More than one status:** every `locate-status` on the page shows the same text and
+  keeps its own Designer text for "not set". The Beef Map has two: one in the chip
+  (hidden on phones) and a plain line under the controls (shown on phones only). The
+  copy Designer hides is skipped by screen readers.
+- **Location chip** (`locate-chip`, optional): the box on the map, bottom-left, plain
+  text only. There may be more than one: the Beef Map also wraps its phone status line
+  in one, so tapping "Your location is not set" works there too. Every chip gets the
+  same states. Holds `locate-status` (Designer text "Your location is not set"). Build it
+  as a div: the script makes it a button (`role="button"`, Tab stop, Enter and Space)
+  only while pressing it can do something. Its states, on `data-map-location-state`:
+  - `unset`: a button that asks the browser, as the locate button does. Screen readers
+    hear "Your location is not set. Use my location."
+  - `locating`: "Searching…"; still a button, but `aria-disabled`.
+  - `set`: "Your location: Beverly, MA" (`data-map-location-prefix`, then the place),
+    not a button. Right after GPS the place reads `data-map-location-label` ("Current
+    position") until the town name comes back.
+  - `error`: the browser refused or a lookup failed. The chip shows why
+    (`data-map-locate-error-text`, default "Couldn’t get your location. Enter an
+    address below.") and is a button again.
+
+  Classes for Designer: `is-locating`, `is-set` or `is-error` (none while unset), plus
+  `is-action` while it is a button. Put the cursor, hover and focus looks on the
+  `is-action` combo. Keep the chip's z-index below 2 so open cards and phone chips sit
+  on top of it.
+- **Chip vs. attribution and legend:** the attribution is open until the visitor first
+  drags the map, and on a narrow map it reaches across to the chip. While it would
+  cover the chip, the chip gets `is-lifted` and sits above it with the attribution's
+  own gap from the edge (`--cms-map-chip-lift`); when the attribution closes to its
+  "i", the chip drops back to its Designer spot. The chip is also never wider than the
+  space left of the legend (`--cms-map-chip-room`), so a long message wraps instead of
+  running under it. Both are set by the script and read by `map-embed.css`. Only a
+  chip placed over the map (`position: absolute` in Designer) gets this; the script
+  marks it `data-map-chip-inset`, and the CSS rules match that, not every chip.
+- **More than one locate icon** may be on the page; every `locate` element is wired.
 - **Distance flag:** a card template element marked `data-map-slot="distance"` (with
   an optional `data-map-slot="distance-text"` inside it for the words) is hidden until
   a place is set, then reads "4.2 miles away" (straight line). It is filled each time a
@@ -150,6 +184,16 @@ place. Neither moves the camera or runs the radius search; the search bar does t
   the card in the popup. The look and position are Designer's (`position: absolute`
   with `bottom: 100%` sits it on the card's top edge at any height). The Shops by
   region list shows no distance.
+
+### Legend on the map
+
+`[data-map-element="legend-inset"]` (the dot key) becomes a MapLibre control in the
+bottom-right corner, just above the attribution. MapLibre stacks the corner's controls,
+so the gap between them is the attribution's own 10px margin, and the legend moves up
+when the attribution wraps or opens. `map-embed.css` keeps the element invisible until
+then and drops its Designer position once it is a control, so its Designer class can
+place it roughly where it ends up (absolute, bottom-right) for editing. Clicks pass
+through it to the dots.
 
 ### Keyboard and screen readers
 
@@ -260,7 +304,10 @@ Every value below can be set three ways. First match wins:
 | `data-map-empty-text` | `emptyText` | `No Beefs here. 😞` | Status when nothing is in range |
 | `data-map-item-noun` | `itemNoun` | `shop` | Noun in the result count. Pluralized with `s` |
 | `data-map-near-state` | `nearState` | `MA` | State added to a `?near=` link's lookup when the text names none. Empty turns it off |
-| `data-map-location-label` | `locationLabel` | `Your location` | Text shown in `locate-status` right after "use my location" (GPS), until the town name comes back. A typed address shows what was typed |
+| `data-map-location-label` | `locationLabel` | `Current position` | Text shown in `locate-status` right after "use my location" (GPS), until the town name comes back. A typed address shows what was typed |
+| `data-map-location-prefix` | `locationPrefix` | `Your location:` | Put in front of the place in `locate-status` once it is set. Empty shows the place alone |
+| `data-map-locate-error-text` | `locateErrorText` | `Couldn’t get your location. Enter an address below.` | Shown in `locate-status` (and the location chip) when the browser refuses or times out |
+| `data-map-locate-unavailable-text` | `locateUnavailableText` | `Location isn’t available in this browser. Enter an address below.` | Same, when the browser has no location support |
 | `data-map-region-color` | `regionColor` | `#35798c` | Colour of the pressed region's tint and outline (Harbor Blue) |
 | `data-map-region-opacity` | `regionOpacity` | `0.2` | Tint opacity; the outline is three times this. `0` turns the overlay off |
 | `data-map-region-shapes` | `regionShapes` | `regions.geojson` beside the script | Only to point at a different shapes file |

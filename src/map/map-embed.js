@@ -80,7 +80,13 @@ const CONFIG_SCHEMA = {
   'item-noun':        { key: 'itemNoun',        parse: asString, default: 'shop' },
   // Shown in [data-map-element="locate-status"] after "use my location" (GPS).
   // A typed address shows what was typed instead.
-  'location-label':   { key: 'locationLabel',   parse: asString, default: 'Your location' },
+  'location-label':   { key: 'locationLabel',   parse: asString, default: 'Current position' },
+  // Put in front of the place in locate-status once it is set: "Your location: Salem".
+  'location-prefix':  { key: 'locationPrefix',  parse: asString, default: 'Your location:' },
+  // Shown in locate-status (and the location chip) when the browser will not give a
+  // place: refused, timed out, or no location support at all.
+  'locate-error-text':       { key: 'locateErrorText',       parse: asString, default: 'Couldn’t get your location. Enter an address below.' },
+  'locate-unavailable-text': { key: 'locateUnavailableText', parse: asString, default: 'Location isn’t available in this browser. Enter an address below.' },
   // State added to a ?near= link's lookup when the text names none ("Rockport" ->
   // "Rockport, MA"). Empty turns it off.
   'near-state':       { key: 'nearState',       parse: asString, default: 'MA' },
@@ -190,6 +196,7 @@ function boot() {
 
   const config = readConfig(mapEl);
   initRegionShapes(config);
+  locationPrefix = config.locationPrefix;
   initStatusElements();
   wireButtonLinks();
   wireSettingsPanel();
@@ -226,6 +233,8 @@ function boot() {
   if (config.navControl !== 'none') {
     map.addControl(new maplibregl.NavigationControl({ showCompass: false }), config.navControl);
   }
+  addLegendControl(map);
+  keepChipClearOfAttribution(map);
 
   map.on('movestart', () => mapEl.classList.add('is-moving'));
   map.on('moveend',   () => mapEl.classList.remove('is-moving'));
@@ -245,6 +254,67 @@ function boot() {
     if (items.length && config.fitOnLoad) fitToMarkers(map, items, config);
     if (linkParams) applyLinkParams(linkParams, { items, markers, map, config, search, controls });
   });
+}
+
+// --- Legend on the map ------------------------------------------------------
+//
+// [data-map-element="legend-inset"] (the dot key, built in Designer) becomes a map
+// control in the bottom-right corner. MapLibre stacks bottom-right controls upward,
+// so it sits just above the attribution with the same 10px gap the attribution keeps
+// from the map's edge, and moves up when the attribution wraps or opens. Until then
+// map-embed.css keeps it invisible, so it never shows in the wrong place.
+function addLegendControl(map) {
+  const legend = document.querySelector('[data-map-element="legend-inset"]');
+  if (!legend) return;
+  map.addControl({
+    onAdd() {
+      legend.classList.add('maplibregl-ctrl', 'cms-map-legend');
+      return legend;
+    },
+    onRemove() { legend.remove(); },
+  }, 'bottom-right');
+}
+
+// --- Chip clear of the attribution -------------------------------------------
+//
+// The attribution (bottom-right) is open until the visitor first drags the map, and
+// on a narrow map it reaches across to the location chip (bottom-left) and covers it.
+// While it would, the chip gets is-lifted and sits above it, with the same gap the
+// attribution keeps from the map's edge (--cms-map-chip-lift, read by
+// map-embed.css). When the attribution closes to its "i", the chip drops back.
+// The chip also stops that same gap short of the legend (--cms-map-chip-room), so a
+// long message wraps instead of running under it on a phone.
+function keepChipClearOfAttribution(map) {
+  // Only a chip placed over the map (position: absolute in Designer) needs this. It
+  // gets data-map-chip-inset, which the lift and width rules in map-embed.css need.
+  const chip = locationState.chips.find((c) => getComputedStyle(c).position === 'absolute');
+  chip?.setAttribute('data-map-chip-inset', '');
+  const attrib = map.getContainer().querySelector('.maplibregl-ctrl-attrib');
+  const legend = document.querySelector('.cms-map-legend');
+  if (!chip || !attrib || typeof ResizeObserver === 'undefined') return;
+  let frame = 0;
+  const update = () => {
+    frame = 0;
+    const box = chip.offsetParent?.getBoundingClientRect();
+    if (!box) return;
+    const a = attrib.getBoundingClientRect();
+    const c = chip.getBoundingClientRect();
+    const gap = Math.max(0, box.bottom - a.bottom);
+    if (legend) {
+      const room = legend.getBoundingClientRect().left - c.left - gap;
+      chip.style.setProperty('--cms-map-chip-room', `${Math.max(0, Math.floor(room))}px`);
+    }
+    const hits = a.width > 0 && a.left < c.right + gap;
+    chip.classList.toggle('is-lifted', hits);
+    if (hits) chip.style.setProperty('--cms-map-chip-lift', `${Math.round(box.bottom - a.top + gap)}px`);
+  };
+  const queue = () => { if (!frame) frame = requestAnimationFrame(update); };
+  const watch = new ResizeObserver(queue);
+  watch.observe(attrib);
+  watch.observe(chip);
+  watch.observe(map.getContainer());
+  if (legend) watch.observe(legend);
+  queue();
 }
 
 // --- "Beefs near here" links ------------------------------------------------
@@ -1092,11 +1162,18 @@ const layerState = { showDestinations: true, region: null };
 // Two text elements are written to, and each keeps the text it has in Designer:
 //   search-status  empty on the published page (its Designer text is a styling
 //                  placeholder); filled with search results.
-//   locate-status  "Not set" until a place is chosen with "use my location".
+//   locate-status  "Your location is not set" until a place is chosen. There may be
+//                  more than one (the chip on the map for wider screens and a line
+//                  of text under the controls for phones, one hidden by Designer);
+//                  every one shows the same thing and keeps its own Designer text.
 // point is the visitor's own place ({ lat, lng }) from the GPS button or the address
 // field beside it; pin is the map marker drawn there. It only feeds the pin, the
 // status text and the distance flag on the cards.
-const locationState = { el: null, fallback: '', point: null, label: '', pin: null, request: 0 };
+// state is one of unset, locating, set, error (see "Location chip" below).
+const locationState = {
+  statuses: [], text: '', point: null, label: '', pin: null, request: 0,
+  state: 'unset', chips: [],
+};
 
 function initStatusElements() {
   const status = document.querySelector('[data-map-element="search-status"]');
@@ -1105,21 +1182,87 @@ function initStatusElements() {
     // map-embed.css keeps the placeholder hidden until this point, so it never flashes.
     status.setAttribute('data-map-ready', '');
   }
-  const location = document.querySelector('[data-map-element="locate-status"]');
-  if (location) {
-    locationState.el = location;
-    locationState.fallback = location.textContent;
+  for (const el of document.querySelectorAll('[data-map-element="locate-status"]')) {
+    locationState.statuses.push({ el, fallback: el.textContent });
+    // Says the place (or the problem) out loud once a lookup ends. A copy Designer
+    // hides (display: none) is left out by screen readers, so nothing is said twice.
+    if (!el.hasAttribute('aria-live')) el.setAttribute('aria-live', 'polite');
   }
+  locationState.chips = [...document.querySelectorAll('[data-map-element="locate-chip"]')];
+  setLocationState('unset');
 }
 
-// Text in locate-status: a message while working or on a problem, the place once it
-// is set, and the Designer text ("Not set") when nothing is chosen.
+// Text in every locate-status: a message while working or on a problem, the place
+// once it is set, and each one's own Designer text when text is null (nothing chosen).
 function setLocateStatus(text) {
-  if (locationState.el) locationState.el.textContent = text;
+  locationState.text = text ?? '';
+  for (const { el, fallback } of locationState.statuses) el.textContent = text ?? fallback;
 }
 
+// Once set it reads "Your location: Beverly, MA" (data-map-location-prefix, then the
+// place); empty prefix shows the place alone.
+let locationPrefix = 'Your location:';
 function showLocation() {
-  setLocateStatus(locationState.point ? locationState.label : locationState.fallback);
+  const { point, label } = locationState;
+  setLocateStatus(point ? [locationPrefix, label].filter(Boolean).join(' ') : null);
+}
+
+// --- Location chip ----------------------------------------------------------
+//
+// [data-map-element="locate-chip"] is the "Your location is not set" box on the map. It
+// holds locate-status, the only text in it. There may be more than one (the box on
+// the map, and a plain line under the controls on a phone); each behaves the same.
+// Build it as a
+// div, not a button or link: the script makes it a button only while pressing it can
+// do something.
+//   unset     nothing chosen ("Your location is not set", locate-status's Designer
+//             text). The chip is a button that asks the browser, as the locate
+//             button does.
+//   locating  a lookup is out ("Searching…"). Still a button, but disabled.
+//   set       "Your location: Beverly, MA". Plain text, not a button.
+//   error     the browser refused or a lookup failed; the chip shows why and is a
+//             button again, to try the browser once more.
+// The chip carries data-map-location-state="<state>", one of the classes is-locating,
+// is-set or is-error (none while unset), and is-action while it is a button. Style
+// the hover and focus looks on an is-action combo class in Designer.
+function setLocationState(state) {
+  locationState.state = state;
+  for (const chip of locationState.chips) setChipState(chip, state);
+}
+
+function setChipState(chip, state) {
+  chip.setAttribute('data-map-location-state', state);
+  for (const s of ['locating', 'set', 'error']) chip.classList.toggle(`is-${s}`, s === state);
+
+  const action = state === 'unset' || state === 'error';
+  chip.classList.toggle('is-action', action);
+  if (state === 'set') {
+    chip.removeAttribute('role');
+    chip.removeAttribute('aria-label');
+    chip.removeAttribute('aria-disabled');
+    // A chip that still has focus keeps it, but leaves the Tab order.
+    if (document.activeElement === chip) chip.tabIndex = -1;
+    else chip.removeAttribute('tabindex');
+    return;
+  }
+  chip.setAttribute('role', 'button');
+  chip.tabIndex = 0;
+  if (state === 'locating') {
+    chip.setAttribute('aria-disabled', 'true');
+    chip.removeAttribute('aria-label');
+    return;
+  }
+  chip.removeAttribute('aria-disabled');
+  // The chip's own status text when nothing is set (its Designer text), else the message.
+  const own = locationState.statuses.find(({ el }) => chip.contains(el)) || locationState.statuses[0];
+  const said = (state === 'error' ? locationState.text : own?.fallback || '').trim();
+  chip.setAttribute('aria-label', `${said ? `${said.replace(/[.:]?$/, '.')} ` : ''}Use my location.`);
+}
+
+// A problem with the visitor's place: the chip (and locate-status) say what went wrong.
+function locateProblem(text) {
+  setLocateStatus(text);
+  setLocationState('error');
 }
 
 // The marker for the visitor's place. It is a clone of [data-map-template="location"]
@@ -1166,6 +1309,7 @@ function setUserLocation(ctx, point, label) {
   shopCard()?.setOrigin(point);
   placeLocationPin(ctx.map, point);
   showLocation();
+  setLocationState('set');
   refreshDistances(ctx.markers);
 }
 
@@ -1176,6 +1320,7 @@ function clearUserLocation(ctx) {
   shopCard()?.setOrigin(null);
   if (locationState.pin) { locationState.pin.remove(); locationState.pin = null; }
   showLocation();
+  setLocationState('unset');
   refreshDistances(ctx.markers);
 }
 
@@ -1433,11 +1578,11 @@ function wireSettingsControls(items, markers, map, config) {
   // and the radius search is left alone.
   const locateInput = document.querySelector('[data-map-element="locate-input"]');
 
-  document.querySelector('[data-map-element="locate"]')?.addEventListener('click', (e) => {
-    e.preventDefault();
-    if (!navigator.geolocation) { setLocateStatus('Location is not available in this browser.'); return; }
+  const useBrowserLocation = () => {
+    if (!navigator.geolocation) { locateProblem(config.locateUnavailableText); return; }
     const request = ++locationState.request;
     setLocateStatus(config.searchingText);
+    setLocationState('locating');
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         if (request !== locationState.request) return;
@@ -1447,11 +1592,28 @@ function wireSettingsControls(items, markers, map, config) {
         nameUserLocation(point, request);
       },
       () => {
-        if (request === locationState.request) setLocateStatus('Could not get your location. Enter an address instead.');
+        if (request === locationState.request) locateProblem(config.locateErrorText);
       },
       { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 },
     );
-  });
+  };
+
+  // Every locate icon on the page (there may be more than one), and every chip while
+  // it is a button (not set, or after a problem).
+  for (const el of document.querySelectorAll('[data-map-element="locate"]')) {
+    el.addEventListener('click', (e) => { e.preventDefault(); useBrowserLocation(); });
+  }
+  const pressChip = (e) => {
+    if (locationState.state !== 'unset' && locationState.state !== 'error') return;
+    e.preventDefault();
+    useBrowserLocation();
+  };
+  for (const chip of locationState.chips) {
+    chip.addEventListener('click', pressChip);
+    chip.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') pressChip(e);
+    });
+  }
 
   // The field sits inside a form, so Enter is caught before the browser (or
   // Webflow) can submit it.
@@ -1462,14 +1624,15 @@ function wireSettingsControls(items, markers, map, config) {
     if (!query) return;
     const request = ++locationState.request;
     setLocateStatus(config.searchingText);
+    setLocationState('locating');
     try {
       const hit = await geocodeQuery(query, config);
       if (request !== locationState.request) return;
-      if (!hit) { setLocateStatus(`No match for “${query}”.`); return; }
+      if (!hit) { locateProblem(`No match for “${query}”.`); return; }
       setUserLocation(ctx, hit, query);
     } catch (err) {
       console.error('[cms-map] locate failed', err);
-      if (request === locationState.request) setLocateStatus('Lookup failed. Try again.');
+      if (request === locationState.request) locateProblem('Lookup failed. Try again.');
     }
   });
 
