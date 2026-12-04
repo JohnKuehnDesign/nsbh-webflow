@@ -229,6 +229,12 @@
    makes it a map control, so it never shows in its Designer spot first. As a control
    it takes MapLibre's corner spacing, so its own position and offsets are dropped.
    It holds no controls, so clicks pass through to the dots under it. */
+/* The Things to Do key while the switch is off (map-embed.js setShown). Beats the
+   key's Designer display (flex), which would otherwise override [hidden]. */
+[data-map-element="legend-destinations"][hidden] {
+  display: none !important;
+}
+
 [data-map-element="legend-inset"]:not(.maplibregl-ctrl) {
   visibility: hidden;
 }

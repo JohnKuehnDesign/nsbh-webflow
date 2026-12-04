@@ -147,9 +147,9 @@ place. Neither moves the camera or runs the radius search; the search bar does t
   (hidden on phones) and a plain line under the controls (shown on phones only). The
   copy Designer hides is skipped by screen readers.
 - **Location chip** (`locate-chip`, optional): the box on the map, bottom-left, plain
-  text only. There may be more than one: the Beef Map also wraps its phone status line
-  in one, so tapping "Your location is not set" works there too. Every chip gets the
-  same states. Holds `locate-status` (Designer text "Your location is not set"). Build it
+  text only. There may be more than one; every chip gets the same states. The Beef Map
+  has one: its phone status line sits right under the Use my location button, so it
+  stays plain text (a stray tap there does nothing). Holds `locate-status` (Designer text "Your location is not set"). Build it
   as a div: the script makes it a button (`role="button"`, Tab stop, Enter and Space)
   only while pressing it can do something. Its states, on `data-map-location-state`:
   - `unset`: a button that asks the browser, as the locate button does. Screen readers
@@ -194,6 +194,10 @@ when the attribution wraps or opens. `map-embed.css` keeps the element invisible
 then and drops its Designer position once it is a control, so its Designer class can
 place it roughly where it ends up (absolute, bottom-right) for editing. Clicks pass
 through it to the dots.
+
+Mark the Things to Do key in each legend `data-map-element="legend-destinations"`: it
+is hidden while the destinations switch is off (the default), so the legend never
+names dots that are not on the map, and shows when the switch is turned on.
 
 ### Keyboard and screen readers
 

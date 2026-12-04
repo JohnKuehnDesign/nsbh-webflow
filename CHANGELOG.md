@@ -6,6 +6,30 @@ the Webflow custom code is updated by hand.
 Note: jsDelivr strips the leading `v` from semver tags. Tag `v1.0.1` is served
 at `@1.0.1`.
 
+## v1.31.0 — 2026-12-03
+
+### Added
+
+- **Things to Do key follows the switch.** `[data-map-element="legend-destinations"]`
+  (the key in each legend) is hidden while the destinations switch is off and shows
+  when it is on (`map-embed.js` + `map-embed.css`), so the legend never names dots
+  that are not on the map. The switch is off by default.
+
+### Designer (Beef Map page, staging)
+
+- The Things to Do key in both legends (on the map, and under it on phones) carries
+  `data-map-element="legend-destinations"`.
+- The phone status line is plain text again (not a `locate-chip`): it sits right under
+  the Use my location button, so a tap there set the place by accident. Only the chip
+  on the map is a button.
+- The address field reaches the row's right edge, in line with Clear. Webflow adds an
+  empty div to every form once the page loads (its Cloudflare spam check), and the form's 0.5rem gap was applied
+  before it too. The form has no gap now; the button keeps 0.5rem with a margin
+  (`map-location_button`).
+
+To deploy: on the Beef Map page, bump `map-embed.js` and `map-embed.css` to `@1.31.0`
+(page custom code), then publish.
+
 ## v1.30.0 — 2026-12-03
 
 ### Added

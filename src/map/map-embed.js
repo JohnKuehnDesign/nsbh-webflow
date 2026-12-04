@@ -1106,6 +1106,8 @@ function wireGeoSearch(items, markers, map, config) {
 //   region            buttons with data-slug; click flies to that region's dots
 //   region-clear      deselects the region and shows the whole map again
 //   destinations-toggle  role="switch" that shows or hides the destination dots
+//   legend-destinations  the "Things to Do" key in a legend (any number); hidden
+//                     while the switch is off, so the key never names dots not shown
 //   search-radius     <select>; each option's miles come from its value, or from
 //                     its label when the value is empty ("10 miles")
 //   radius-reset      puts the radius back to the configured default
@@ -1512,9 +1514,11 @@ function wireSettingsControls(items, markers, map, config) {
   // Destinations: hides only the destination dots. Shops, search and regions go
   // on working; a region fit afterwards leaves destinations out while it is off.
   const toggle = document.querySelector('[data-map-element="destinations-toggle"]');
+  const legendKeys = document.querySelectorAll('[data-map-element="legend-destinations"]');
   const setShown = (on) => {
     layerState.showDestinations = on;
     toggle?.setAttribute('aria-checked', String(on));
+    for (const key of legendKeys) key.hidden = !on;
     for (const { marker, markerEl, item } of markers.values()) {
       if (!isDestination(item)) continue;
       markerEl.classList.toggle('is-layer-off', !on);
